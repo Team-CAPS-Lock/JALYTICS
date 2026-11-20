@@ -1,0 +1,47 @@
+
+# Python virtual environments
+venv/
+env/
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# API credentials and configuration
+ngrok.yml
+*.pem
+*.key
+
+# IDE files
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# Local datasets and generated outputs
+*.csv
+*.xlsx
+*.parquet
+
+# Keep the trained model
+!model.pkl
+
+
+*.ipynb
