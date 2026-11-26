@@ -45,3 +45,13 @@ desktop.ini
 
 
 *.ipynb
+
+# --- Jalytics dashboard ---
+# data the dashboard needs (overrides the *.csv rule above)
+!samples.csv
+!static/north_india_groundwater_quality.csv
+!static/south_india_clean.csv
+!static/independent_template.csv
+# user-submitted samples stay on the server
+independent.db
+_backup*/
