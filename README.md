@@ -21,12 +21,19 @@ water-dashboard/
 │   ├── states.geojson     # property ST_NM
 │   ├── districts.geojson  # properties DISTRICT, ST_NM
 │   └── mandals.geojson    # properties MANDAL, DISTRICT
-└── static/  index.html  style.css  app.js
+├── api/model.pkl      # team model (Priyanshu): chloride class, North India
+├── frontend/          # React app (Vite + react-leaflet); dist/ is built and served by FastAPI
+└── static/            # data files: source CSVs, southmodel.pkl
 ```
 
 ```bash
 pip install -r requirements.txt
-uvicorn main:app --reload
+export DATABASE_URL=mysql+pymysql://jalytics:PASSWORD@127.0.0.1:3306/jalytics   # MySQL is required
+uvicorn main:app --reload            # http://localhost:8000
+
+# frontend (only when changing the UI)
+cd frontend && npm install && npm run dev     # http://localhost:5173, proxies /api and /geo
+npm run build                                  # writes frontend/dist, commit it
 # open http://localhost:8000
 ```
 
@@ -69,9 +76,9 @@ Conductivity has no BIS limit, so it is not in `LIMITS`.
 
 ## Independent test results
 
-Anyone can add results from the side panel. They can enter one sample for a mandal they click on the map, or upload a CSV in bulk using `static/independent_template.csv`. CSV rows without state, district and mandal go to the selected mandal.
+Anyone can add results from the side panel. They can enter one sample for a mandal they click on the map, or upload a CSV in bulk using `/independent_template.csv` (in `frontend/public/`). CSV rows without state, district and mandal go to the selected mandal.
 
-- Independent results are stored only in `independent.db` (SQLite, created on start). `samples.csv` is never changed.
+- Independent results are stored only in MySQL (table `samples` in the `DATABASE_URL` database, created on start). `samples.csv` is never changed.
 - `POST /api/samples` takes a JSON list of samples, up to 10,000 per request. A location is required. Every reading is optional, but must be 0 or more, and pH must be between 0 and 14.
 - **Include independent tests** toggle:
   - Off: the model runs on official data only.
@@ -80,8 +87,8 @@ Anyone can add results from the side panel. They can enter one sample for a mand
 ## Things you may need to change
 
 - **Model columns:** edit `MODEL_INPUTS` in `main.py` and `offline training`, then retrain. The model must return Good / Moderate / Poor.
-- **Independent sample columns:** `FEATURES` in `main.py` and `static/app.js`.
-- **GeoJSON property names:** edit `GEO` in `static/app.js`.
+- **Independent sample columns:** `FEATURES` in `main.py` and `frontend/src/AddSamples.jsx`.
+- **GeoJSON property names:** edit `GEO` in `frontend/src/api.js`.
 - **Region names** must match between `samples.csv` and the GeoJSON files. Matching ignores case.
 - **Boundaries:** for official use, take them from Survey of India–approved sources.
 

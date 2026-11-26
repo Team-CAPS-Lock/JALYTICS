@@ -55,3 +55,6 @@ desktop.ini
 # user-submitted samples stay on the server
 independent.db
 _backup*/
+
+# React
+frontend/node_modules/
