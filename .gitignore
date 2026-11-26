@@ -51,7 +51,8 @@ desktop.ini
 !samples.csv
 !static/north_india_groundwater_quality.csv
 !static/south_india_clean.csv
-!static/independent_template.csv
+!frontend/public/independent_template.csv
+!frontend/dist/independent_template.csv
 # user-submitted samples stay on the server
 independent.db
 _backup*/
