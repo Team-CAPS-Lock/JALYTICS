@@ -4,12 +4,12 @@ The model (offline training, from TheFinalOne.ipynb) is a Random Forest that pre
 pH, conductivity, sodium and bicarbonate: Good / Moderate / Poor (BIS IS 10500 acceptable / permissible).
 An Isolation Forest (anomaly.pkl) flags unusual samples. Model details are served at /api/model.
 
-Official data (samples.csv) is read-only. Samples added by independent users go to a
-separate SQLite database (independent.db) and are only included when the UI asks for them.
+Official data (samples.csv) is read-only. Samples added by independent users go to a separate
+MySQL database (set DATABASE_URL) and are only included when the UI asks for them.
 """
 import asyncio
 import json
-import sqlite3
+import os
 from typing import Literal
 
 import joblib
@@ -19,13 +19,17 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ConfigDict, Field, create_model
+from sqlalchemy import Column, DateTime, Float, Integer, MetaData, String, Table, create_engine, func, insert, select
 
 # Columns the model reads (must match offline training).
 MODEL_INPUTS = ["ph", "Conductivity", "Sodium", "Bicarbonate"]
 # Columns of an independent sample: model inputs + extra readings. Keep in sync with FEATURES in app.js.
 FEATURES = MODEL_INPUTS + ["Hardness", "Solids", "Sulfate", "Chloride"]
 LOCATION = ["state", "district", "mandal"]
-INDEPENDENT_DB = "independent.db"
+# Independent samples live in MySQL, e.g. DATABASE_URL=mysql+pymysql://jalytics:PASSWORD@127.0.0.1:3306/jalytics
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise SystemExit("Set DATABASE_URL to your MySQL database, e.g. mysql+pymysql://jalytics:PASSWORD@127.0.0.1:3306/jalytics")
 # BIS IS 10500:2012 permissible limits (no alternate source). Edit here to change what counts as "exceeding".
 LIMITS = {
     "ph": {"label": "pH", "unit": "", "min": 6.5, "max": 8.5},
@@ -56,16 +60,27 @@ MODELS = {
         "method": "notebook TheFinalOne.ipynb: Random Forest, 3 classes (BIS acceptable / permissible)"}),
 }
 anomaly = joblib.load("anomaly.pkl")   # Isolation Forest: -1 = unusual sample
+# Team model (Priyanshu, api/model.pkl): chloride class from 9 readings, Logistic Regression, North India notebook.
+CHLORIDE = joblib.load("api/model.pkl")
+CHLORIDE_INPUTS = ["ph", "Conductivity", "EstHardness", "Calcium", "Magnesium", "Sodium", "Sulfate", "Alkalinity",
+                   "Bicarbonate"]
+CHLORIDE_INFO = {"name": "Chloride class (team model)", "inputs": CHLORIDE_INPUTS,
+                 "classes": ["Acceptable", "Permissible", "Above Permissible"],
+                 "trained_on": "CGWB groundwater, North India (notebook North_India_Groundwater…)",
+                 "test_accuracy": 0.940, "macro_f1": 0.873, "poor_recall": 0.92,
+                 "method": "Logistic Regression; label = chloride ≤250 / ≤1000 / >1000 mg/L"}
 official = pd.read_csv("samples.csv")  # readings + state, district, mandal columns
 MEDIANS = official[MODEL_INPUTS].median()  # fills missing readings before scoring
 
-with sqlite3.connect(INDEPENDENT_DB) as con:
-    con.execute(
-        "CREATE TABLE IF NOT EXISTS samples (id INTEGER PRIMARY KEY, "
-        + ", ".join(f"{c} TEXT NOT NULL" for c in LOCATION) + ", "
-        + ", ".join(f"{f} REAL" for f in FEATURES)
-        + ", created_at TEXT DEFAULT CURRENT_TIMESTAMP)"
-    )
+db = create_engine(DATABASE_URL, pool_pre_ping=True)
+samples_table = Table(
+    "samples", MetaData(),
+    Column("id", Integer, primary_key=True),
+    *[Column(c, String(120), nullable=False) for c in LOCATION],
+    *[Column(f, Float) for f in FEATURES],
+    Column("created_at", DateTime, server_default=func.now()),
+)
+samples_table.metadata.create_all(db)  # creates the table on first start
 
 # One independent sample: a location is required, every reading is optional but must be >= 0 (pH 0-14).
 Sample = create_model(
@@ -82,20 +97,16 @@ app = FastAPI(title="Water Quality API")
 def add_samples(samples: list[Sample]):
     if not 1 <= len(samples) <= MAX_UPLOAD:
         raise HTTPException(422, f"Send between 1 and {MAX_UPLOAD} samples at a time")
-    cols = LOCATION + FEATURES
-    with sqlite3.connect(INDEPENDENT_DB) as con:
-        con.executemany(
-            f"INSERT INTO samples ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
-            [[getattr(s, c) for c in cols] for s in samples],
-        )
+    with db.begin() as con:
+        con.execute(insert(samples_table), [s.model_dump() for s in samples])
     return {"added": len(samples)}
 
 
 def dataset(independent: bool) -> pd.DataFrame:
     df = official.assign(source="official")
     if independent:
-        with sqlite3.connect(INDEPENDENT_DB) as con:
-            extra = pd.read_sql(f"SELECT {', '.join(LOCATION + FEATURES)}, created_at FROM samples", con)
+        cols = [samples_table.c[c] for c in LOCATION + FEATURES + ["created_at"]]
+        extra = pd.read_sql(select(*cols), db)
         extra["year"] = pd.to_datetime(extra.pop("created_at")).dt.year  # missing params stay NaN
         df = pd.concat([df, extra.assign(source="independent")], ignore_index=True)
     return df
@@ -119,7 +130,14 @@ def exceed_pct(values: pd.Series, limit: dict):
 
 @app.get("/api/model")
 def about_model():
-    return {name: info for name, (_, info) in MODELS.items()}
+    names = {"north": "Rest of India", "south": "South India"}
+    return {**{k: {"name": names[k], **info} for k, (_, info) in MODELS.items()}, "chloride": CHLORIDE_INFO}
+
+
+def chloride_class(g: pd.DataFrame) -> np.ndarray:
+    """Team model: Acceptable / Permissible / Above Permissible chloride, per sample (its imputer fills gaps)."""
+    x = g.assign(EstHardness=2.497 * g["Calcium"] + 4.118 * g["Magnesium"])[CHLORIDE_INPUTS].astype(float)
+    return CHLORIDE.predict(x.set_axis(CHLORIDE.feature_names_in_, axis=1))
 
 
 def predict(x: pd.DataFrame, states: pd.Series) -> np.ndarray:
@@ -146,9 +164,8 @@ def years():
 @app.get("/api/independent")
 def recent_independent(limit: int = 20):
     limit = max(1, min(limit, 200))
-    cols = ["id"] + LOCATION + ["created_at"] + FEATURES
-    with sqlite3.connect(INDEPENDENT_DB) as con:
-        rows = pd.read_sql(f"SELECT {', '.join(cols)} FROM samples ORDER BY id DESC LIMIT ?", con, params=(limit,))
+    rows = pd.read_sql(select(samples_table).order_by(samples_table.c.id.desc()).limit(limit), db)
+    rows["created_at"] = rows["created_at"].astype(str)
     return json.loads(rows.to_json(orient="records"))  # NaN -> null
 
 
@@ -180,6 +197,7 @@ async def stream(level: Literal["state", "district", "mandal"],
                 "poor_pct": share["Poor"],
                 "anomalies": int(unusual.sum()),
                 "safe_pct": round(100 - share["Poor"], 1),  # within permissible limits
+                "chloride_above_pct": round(float((chloride_class(g) == "Above Permissible").mean()) * 100, 1),
                 "ph": num(g["ph"].mean(), 3),
                 "tds": None if tds is None else int(tds),
                 "conductivity": None if cond is None else int(cond),

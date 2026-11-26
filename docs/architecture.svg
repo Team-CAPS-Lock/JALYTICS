@@ -58,11 +58,12 @@
   <text x="336" y="328" class="code" font-size="14" font-weight="600" fill="#0f172a">offline training</text>
   <text x="336" y="352" class="text">Random Forest · Isolation Forest</text>
 
-  <rect x="320" y="404" width="230" height="110" rx="8" class="box"/>
+  <rect x="320" y="404" width="230" height="132" rx="8" class="box"/>
   <text x="336" y="430" class="title">Models</text>
   <text x="336" y="454" class="code">model.pkl</text><text x="534" y="454" class="label" text-anchor="end">rest of India</text>
   <text x="336" y="476" class="code">southmodel.pkl</text><text x="534" y="476" class="label" text-anchor="end">South India</text>
   <text x="336" y="498" class="code">anomaly.pkl</text><text x="534" y="498" class="label" text-anchor="end">unusual samples</text>
+  <text x="336" y="520" class="code">api/model.pkl</text><text x="534" y="520" class="label" text-anchor="end">chloride (team)</text>
 
   <!-- SERVER -->
   <rect x="610" y="100" width="320" height="386" rx="10" class="main"/>
@@ -73,7 +74,7 @@
   <text x="630" y="172" class="head">SCORING</text>
   <text x="630" y="196" class="text">Each sample → Good / Moderate / Poor</text>
   <text x="630" y="216" class="text">Model chosen by state (South vs rest)</text>
-  <text x="630" y="236" class="text">Exceedance of 12 BIS IS 10500 limits</text>
+  <text x="630" y="236" class="text">Chloride class (team model) · 12 BIS limits</text>
 
   <line x1="630" y1="254" x2="910" y2="254" stroke="#e2e8f0"/>
   <text x="630" y="278" class="head">ENDPOINTS</text>
@@ -87,8 +88,8 @@
   <text x="630" y="456" class="text" font-size="12">uvicorn main:app · one file, ~190 lines</text>
 
   <rect x="610" y="530" width="320" height="64" rx="8" class="box"/>
-  <text x="630" y="556" class="code" font-size="14" font-weight="600" fill="#0f172a">independent.db</text>
-  <text x="630" y="578" class="text" font-size="12">SQLite · tests added by the public</text>
+  <text x="630" y="556" font-size="15" font-weight="600" fill="#0f172a">MySQL</text><text x="690" y="556" class="code" font-size="12.5">jalytics.samples</text>
+  <text x="630" y="578" class="text" font-size="12">Tests added by the public · SQLAlchemy</text>
 
   <!-- CLIENT -->
   <rect x="990" y="100" width="180" height="262" rx="8" class="box"/>

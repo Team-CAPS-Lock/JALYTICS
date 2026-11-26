@@ -18,12 +18,14 @@ let limits = {};        // BIS limits from /api/limits (stays empty if the API l
 let metric = 'safe';    // 'safe', 'poor' or a parameter key such as 'Fluoride'
 const exceed = (d, p) => d.exceed?.[p] ?? null;
 // Value shown for the current metric, and its colour (exceedance and poor: 0% = green, 33%+ = red)
-const val = d => metric === 'safe' ? d.safe_pct : metric === 'poor' ? d.poor_pct : exceed(d, metric);
+const val = d => metric === 'safe' ? d.safe_pct : metric === 'poor' ? d.poor_pct
+  : metric === 'chloride' ? d.chloride_above_pct : exceed(d, metric);
 const paint = d => metric === 'safe' ? color(d.safe_pct) : color(val(d) == null ? null : 100 - 3 * val(d));
 const worst = d => Object.keys(limits).map(p => [p, exceed(d, p)]).filter(x => x[1] > 0)
   .sort((a, b) => b[1] - a[1]).slice(0, 3);
 const tip = d => `<b>${esc(d.name)}</b><br>Within limits (model): ${pct(d.safe_pct)}
   <br>Good ${d.good_pct}% · Moderate ${d.moderate_pct}% · Poor ${d.poor_pct}%
+  ${d.chloride_above_pct != null ? `<br>Chloride above permissible (team model): ${d.chloride_above_pct}%` : ''}
   ${d.anomalies ? `<br>Unusual samples: ${d.anomalies}` : ''}
   <br>Samples: ${d.samples}${d.independent ? ` (${d.independent} independent)` : ''}
   <br>pH ${d.ph ?? '–'} · TDS ${d.tds ?? '–'} mg/L · EC ${d.conductivity ?? '–'} µS/cm
@@ -104,7 +106,7 @@ function render() {
   $('k-split').textContent = `Good ${share('good_pct')}% · Moderate ${share('moderate_pct')}% · Poor ${share('poor_pct')}%`;
   $('k-unusual').textContent = rows.reduce((s, r) => s + r.anomalies, 0).toLocaleString('en-IN');
   $('th-level').textContent = LEVELS[path.length];
-  $('th-metric').textContent = metric === 'safe' ? 'Safe' : metric === 'poor' ? 'Poor' : limits[metric].label;
+  $('th-metric').textContent = metric === 'safe' ? 'Safe' : metric === 'poor' ? 'Poor' : metric === 'chloride' ? 'Chloride' : limits[metric].label;
   $('legend').innerHTML = (metric === 'safe' ? ['≥ 80%', '60–80%', '40–60%', '< 40%'] : ['< 7%', '7–13%', '13–20%', '> 20%'])
     .map((t, i) => `<span><i style="background:${color([90, 70, 50, 10][i])}"></i>${t}</span>`).join('')
     + '<span><i style="background:#cfd8dc"></i>No data</span>';
@@ -159,9 +161,8 @@ fetch('/api/limits').then(r => r.json()).then(l => {
   render();
 }).catch(() => {});
 fetch('/api/model').then(r => r.json()).then(ms => {   // "About the model": one list per regional model
-  $('model-info').innerHTML = Object.entries(ms).map(([name, m]) => `<li><b>${name === 'south' ? 'South India' : 'Rest of India'}:</b>
-    ${esc(m.trained_on)} · accuracy ${m.test_accuracy} · macro F1 ${m.macro_f1} · Poor recall ${m.poor_recall}</li>`).join('')
-    + `<li><b>Method:</b> ${esc(Object.values(ms)[0].method)}; inputs ${esc(Object.values(ms)[0].inputs.join(', '))}</li>`;
+  $('model-info').innerHTML = Object.values(ms).map(m => `<li><b>${esc(m.name)}:</b> ${esc(m.method)}.
+    ${esc(m.trained_on)} · accuracy ${m.test_accuracy} · macro F1 ${m.macro_f1}</li>`).join('');
 }).catch(() => {});
 fetch('/api/years').then(r => r.json()).then(ys => {
   $('year').innerHTML += ys.map(y => `<option>${y}</option>`).join('');
