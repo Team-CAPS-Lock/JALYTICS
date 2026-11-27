@@ -1,6 +1,5 @@
 * { box-sizing: border-box; margin: 0; }
 body { font: 14px/1.4 system-ui, sans-serif; color: #1c2b39; height: 100vh; display: flex; flex-direction: column; }
-#root { display: contents; }
 
 header {
   display: flex; justify-content: space-between; align-items: center;
@@ -50,8 +49,7 @@ tbody tr:hover { background: #f3f6f9; }
 
 .controls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .controls select, .controls input, .controls button { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid #cdd6de; border-radius: 4px; background: #fff; font: inherit; }
-.controls button { cursor: pointer; }
-details { margin-top: 16px; }
+.controls button { cursor: pointer; }details { margin-top: 16px; }
 summary { font-weight: 600; cursor: pointer; margin-bottom: 6px; }
 details th, details td { text-transform: none; font-size: 12px; }
 details tbody tr { cursor: default; }

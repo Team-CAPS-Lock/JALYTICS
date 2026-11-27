@@ -93,18 +93,18 @@
 
   <!-- CLIENT -->
   <rect x="990" y="100" width="180" height="262" rx="8" class="box"/>
-  <text x="1006" y="128" class="title">React app</text>
-  <text x="1006" y="150" class="code" font-size="12">Vite · react-leaflet</text>
+  <text x="1006" y="128" class="title">Browser</text>
+  <text x="1006" y="150" class="code" font-size="12">index.html · app.js</text>
   <line x1="1006" y1="166" x2="1154" y2="166" stroke="#e2e8f0"/>
   <g class="text" font-size="12.5">
-    <text x="1006" y="190">Map of India</text>
+    <text x="1006" y="190">Leaflet map of India</text>
     <text x="1006" y="212">State → district → mandal</text>
     <text x="1006" y="234">Metric &amp; year filters</text>
     <text x="1006" y="256">KPIs &amp; parameter summary</text>
     <text x="1006" y="278">CSV export · print</text>
     <text x="1006" y="300">Add test results</text>
   </g>
-  <text x="1006" y="342" class="label">npm run build → static/</text>
+  <text x="1006" y="342" class="label">vanilla JS · no build step</text>
 
   <!-- arrows -->
   <path d="M260 140 H316" class="line" marker-end="url(#arrow)"/>

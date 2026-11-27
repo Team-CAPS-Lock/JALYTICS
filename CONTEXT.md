@@ -9,8 +9,8 @@ Live site: https://jalytics.teentechindia.com (hosted on a home server through a
 
 ## Design rules
 - Keep it simple and easy to reproduce. The backend is one FastAPI file (`main.py`, about 190 lines).
-  The frontend is a small React app (`frontend/`, Vite + react-leaflet, about 400 lines in 10 files).
-  `npm run build` writes `frontend/dist`, which is committed and served by FastAPI, so the server needs no Node.
+  The frontend is one vanilla JS file (`static/app.js`, about 245 lines, no build step). The only
+  library is Leaflet, loaded from a CDN.
 - Prefer plain HTML (`<select>`, `<details>`, `window.print()`) over JS.
 - The official data (`samples.csv`) is read-only. Public submissions go to MySQL (`DATABASE_URL`, table `samples`).
 
@@ -19,7 +19,7 @@ Live site: https://jalytics.teentechindia.com (hosted on a home server through a
 static/north_india_groundwater_quality.csv  ─┐
 static/south_india_clean.csv (notebook out) ─┼─ offline cleaning ─> samples.csv ─┐
 datasets/*.csv (optional, more CGWB files)  ─┘                                    │
-                                                                                  ├─ main.py ── SSE ──> React app (frontend/dist)
+                                                                                  ├─ main.py ── SSE ──> static/app.js (Leaflet map)
                                           MySQL (independent samples) ────────────┘
 samples.csv ── offline training ─> model.pkl, anomaly.pkl, model_info.json ─────────┤
 static/southmodel.pkl (from TheFinalOne.ipynb) ───────────────────────────────────┘
@@ -61,14 +61,14 @@ geo/{states,districts,mandals}.geojson ── served at /geo
 | `GET /api/independent?limit=20` | latest public submissions |
 | `POST /api/samples` | JSON list (1–10,000) of `{state, district, mandal, ph, Conductivity, Sodium, Bicarbonate, Hardness, Solids, Sulfate, Chloride}`. Readings are optional and must be ≥0; pH must be 0–14. |
 
-## Frontend features (frontend/src)
+## Frontend features (static/)
 - **Map views:** within limits, Predicted Poor, or % exceeding each BIS limit.
 - **Filters:** year, the "include independent tests" toggle, an optional OSM basemap, and region search.
 - **Summary cards (KPIs):** regions, samples, within-limits % with the class split, worst parameter, and unusual samples.
 - **Tooltips:** class split and the top 3 exceeded parameters.
 - **Side panels:** parameter summary against BIS limits, About the model, and recent submissions.
 - **Output:** CSV download and a print report.
-- **Data entry:** a form and a CSV upload (`frontend/public/independent_template.csv`).
+- **Data entry:** a form and a CSV upload (`static/independent_template.csv`).
 
 ## Map boundaries (geo/)
 - `states.geojson` and `districts.geojson` come from datameet/maps (states, 2011 census districts). Telangana's
@@ -81,7 +81,6 @@ geo/{states,districts,mandals}.geojson ── served at /geo
 pip install -r requirements.txt
 export DATABASE_URL=mysql+pymysql://jalytics:PASSWORD@127.0.0.1:3306/jalytics   # MySQL is required
 uvicorn main:app --reload            # http://localhost:8000
-cd frontend && npm install && npm run dev    # UI dev server on :5173 (npm run build to ship)
 # to rebuild the data and models:
 python offline cleaning && python offline training
 ```
