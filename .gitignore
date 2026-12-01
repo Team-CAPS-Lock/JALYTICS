@@ -1,73 +1,49 @@
-
-# Python virtual environments
+# Python
 venv/
-env/
 .venv/
-
-# Python cache
 __pycache__/
 *.py[cod]
-*$py.class
-
-# Jupyter
 .ipynb_checkpoints/
 
-# Environment variables and secrets
+# Secrets and server settings
 .env
 .env.*
-!.env.example
-
-# API credentials and configuration
-ngrok.yml
+app.env
 *.pem
 *.key
 
-# IDE files
-.vscode/
-.idea/
-
-# OS files
+# Logs and OS files
+logs/
+*.log
 .DS_Store
 Thumbs.db
 desktop.ini
+.vscode/
+.idea/
 
-# Logs and temporary files
-*.log
-*.tmp
-
-# Local datasets and generated outputs
-*.csv
-*.xlsx
-*.parquet
-
-# Keep the trained model
-!model.pkl
-
-
+# Only the files needed to run the app are in the repo.
+# Training notebooks, build scripts and raw data stay on the laptop and the server.
 *.ipynb
-
-# --- Jalytics dashboard ---
-# data the dashboard needs (overrides the *.csv rule above)
-!samples.csv
-!static/north_india_groundwater_quality.csv
-!static/south_india_clean.csv
-!static/independent_template.csv
-# user-submitted samples stay on the server
-independent.db
+data/
+datasets/
+docs/
 _backup*/
-
-
-# Jalytics data the app and the scarcity notebook need
-!datasets/*.csv
-!data/*.csv
-!scarcity/*.csv
-!Scarcity_Model.ipynb
-data/weather/
-data/*.log
-
-# East + North-East quality notebook; IMD rainfall grids are downloaded by data/imd/fetch_imd.sh (642 MB, not in git)
-!East_India_Random_Forest.ipynb
-data/imd/*.grd
-# temporary server-only files on the Mac mini
+frontend/
+independent.db
+scarcity/*.pkl
+static/*.ipynb
+static/north_india_groundwater_quality.csv
+static/south_india_clean.csv
+offline cleaning
+offline map preparation
+offline training
+offline scarcity preparation
+offline rain preparation
+CONTEXT.md
+PROJECT_CONTEXT.md
+api/main.py
+api/README.md
+api/requirements.txt
 dbrelay-temp.py
+run.sh
 run.sh.bak*
