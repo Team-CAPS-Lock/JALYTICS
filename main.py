@@ -125,6 +125,16 @@ Sample = create_model(
 app = FastAPI(title="Water Quality API")
 
 
+@app.middleware("http")
+async def no_stale_pages(request, call_next):
+    """Browsers and Cloudflare must check for a newer page, JS or CSS every time (map files can stay cached)."""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.endswith((".html", ".js", ".css")):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.post("/api/samples")
 def add_samples(samples: list[Sample]):
     if not 1 <= len(samples) <= MAX_UPLOAD:

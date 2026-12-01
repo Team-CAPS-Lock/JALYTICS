@@ -34,7 +34,7 @@ the official data unless the viewer turns them on.
 | Database (MySQL) | Live on the home server |
 | Data on the map | North (8 states) + South (5) + West & Central (6) = 19 states, 141,104 samples |
 | ML models | Water quality: North, South and West + Central Random Forests, team chloride model, anomaly detector. Scarcity: 3 regional Random Forests |
-| Public URL | Temporary Cloudflare link (changes when it restarts). `jalytics.teentechindia.com` still waiting on a Cloudflare setting |
+| Public URL | https://jalytics.teentechindia.com (live) |
 | East India data | Not found yet |
 | Water scarcity prediction | First version built and on the dashboard (section 9). Uses a quality-based definition of scarcity until groundwater-level data is added |
 
@@ -319,6 +319,10 @@ CSV, breadcrumbs, tooltips).
 | MySQL | Homebrew MySQL, `brew services`, `127.0.0.1:3306`, database `jalytics`, small memory settings. Root password in `~/.jalytics-mysql-root` (chmod 600) |
 | Public access | launchd `com.jalytics.tunnel`: a Cloudflare **quick tunnel** (`*.trycloudflare.com`). The link changes whenever it restarts, and Cloudflare deletes these tunnels after a while. |
 | Temporary workaround | Since 29 Nov 2026, macOS has had a bug that runs out of local network ports after about 49 days of uptime. Until the next reboot, the app listens on `::1`, and `com.jalytics.dbrelay` (`dbrelay-temp.py`) relays MySQL. **After a reboot, restore `run.sh.bak-20261129`, remove `com.jalytics.dbrelay`, and restart the app.** |
+
+**Caching:** the site is behind Cloudflare, which caches `.js` and `.css`. `index.html` links them as
+`app.js?v=...` and `style.css?v=...`: **bump the `?v=` value whenever you change either file**, or visitors get the
+old copy. The server also sends `Cache-Control: no-cache` for the page, JS and CSS.
 
 **Update the live site:**
 ```bash
