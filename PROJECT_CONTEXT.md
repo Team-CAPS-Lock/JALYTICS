@@ -19,8 +19,8 @@ down from state to district to mandal. For every region it shows:
 - **Limit breaches**: the share of samples above each of 12 BIS limits (pH, TDS, hardness, sulphate, calcium,
   magnesium, chloride, fluoride, nitrate, arsenic, iron, uranium)
 - **Unusual samples**: samples that look very different from the rest, flagged by an anomaly detector
-- **Scarcity risk next year**: the chance that a district faces safe-water scarcity next year, predicted from
-  weather, population and water condition (section 9)
+- **Water scarcity score (0–100)** for the coming dry season (Nov–May), for every district and mandal in India:
+  IMD rainfall, CWC reservoirs, an ML dry-season outlook and CGWB groundwater (section 9)
 
 Anyone can also submit their own test results ("independent tests"). These are stored separately and never mixed into
 the official data unless the viewer turns them on.
@@ -33,10 +33,10 @@ the official data unless the viewer turns them on.
 | API (FastAPI) | Live on the home server |
 | Database (MySQL) | Live on the home server |
 | Data on the map | North (8 states) + South (5) + West & Central (6) = 19 states, 141,104 samples |
-| ML models | Water quality: North, South and West + Central Random Forests, team chloride model, anomaly detector. Scarcity: 3 regional Random Forests |
+| ML models | Water quality: North, South, West + Central and East + North-East Random Forests, team chloride model, anomaly detector. Scarcity: 3 regional Random Forests |
 | Public URL | https://jalytics.teentechindia.com (live) |
 | East India data | Not found yet |
-| Water scarcity prediction | First version built and on the dashboard (section 9). Uses a quality-based definition of scarcity until groundwater-level data is added |
+| Water scarcity prediction | Version 4 live (section 9): combined score, every district and mandal in India, checked against 2026 drought declarations |
 
 ---
 
@@ -61,10 +61,13 @@ JALYTICS/
 ├── samples.csv          # cleaned official data the dashboard reads (read-only)
 ├── model.pkl            # Random Forest, North India
 ├── westmodel.pkl        # Random Forest, West + Central India (from West_Central_India_Random_Forest.ipynb)
-├── offline scarcity preparation     # district centre, area, Census population + NASA POWER weather -> data/
-├── Scarcity_Model.ipynb # trains the 3 scarcity models -> scarcity/
-├── data/                # census_2011_districts.csv, districts.csv, weather.csv
-├── datasets/            # West + Central CGWB state files
+├── eastmodel.pkl        # Random Forest, East + North-East India (from East_India_Random_Forest.ipynb)
+├── offline scarcity preparation     # all 641 districts: centre, area, population, CGWB groundwater, NASA POWER weather -> data/
+├── offline rain preparation          # IMD gridded rainfall (data/imd/*.grd, fetch_imd.sh) -> rain per district and mandal
+├── offline map preparation     # geoBoundaries ADM3 (6,813 sub-districts) -> geo/mandals.geojson
+├── Scarcity_Model.ipynb # trains the 4 regional scarcity models -> scarcity/
+├── data/                # census, districts, weather (NASA), groundwater (CGWB), imd_rain_*.csv, reservoirs_2026.csv
+├── datasets/            # West + Central CGWB state files + East and North East India.csv (the data.csv file)
 ├── scarcity/            # scarcity_<region>.pkl, scarcity_predictions.csv, scarcity_info.json
 ├── anomaly.pkl          # Isolation Forest, all India
 ├── model_info.json      # scores of model.pkl
@@ -144,8 +147,8 @@ Result: `samples.csv` has **141,104 rows, 19 states, 2000–2024**.
   maximum 2,429 mg/L. `offline cleaning` divides those by 1000. After the fix, 2.6% of samples are above the 0.03 mg/L
   limit, mostly in Punjab and Haryana (known hotspots).
 - **TDS is sparse** (about 1,200 readings).
-- **Map boundaries** are public community data (datameet 2011 districts, older geohacker taluks for mandals), **not
-  Survey of India approved**. Mandal shapes are coarse (old taluks).
+- **Map boundaries** are public community data (datameet 2011 districts; mandals from geoBoundaries ADM3, 6,813 sub-districts from the Local Government Directory, 2018), **not
+  Survey of India approved**. Mandal names in the samples are matched to the map for 74% of mandals (85% of samples).
 
 ---
 
@@ -178,7 +181,8 @@ and the score shows how the model does on wells it has never seen.
 | `static/southmodel.pkl` | South India | `TheFinalOne.ipynb` | Random Forest, 300 trees | accuracy 0.879, macro F1 0.867, Poor recall 0.904 |
 | `model.pkl` | North India | `offline training` (same method) | Random Forest, 300 trees | accuracy 0.828, macro F1 0.829, Poor recall 0.935 |
 | `westmodel.pkl` | West + Central India (6 states) | `Desktop\SDC I\West_Central_India_Random_Forest.ipynb` | Random Forest, 300 trees | accuracy 0.897, macro F1 0.89, Poor recall 0.92 (saved compressed, 21 MB) |
-| `scarcity/scarcity_<region>.pkl` | North, South, West + Central | `Scarcity_Model.ipynb` | Random Forest, 300 trees each | see section 9 |
+| `eastmodel.pkl` | East + North-East India (9 states) | `East_India_Random_Forest.ipynb` (project root) | Random Forest, 300 trees | accuracy 0.889, macro F1 0.84, Poor recall 0.89 (14,859 rows, 4,444 wells; saved compressed, 6 MB) |
+| `scarcity/scarcity_<region>.pkl` | North, South, West + Central, East | `Scarcity_Model.ipynb` | Random Forest, 300 trees each | see section 9 |
 | `api/model.pkl` (Priyanshu) | North India | `North_India_Groundwater_Simplified_ML_Deployment.ipynb` | Logistic Regression, 9 inputs | accuracy 0.940, macro F1 0.873. Predicts **chloride class only** (≤250 / ≤1000 / >1000 mg/L) |
 | `anomaly.pkl` | All India | `offline training` | Isolation Forest | flags about 4–5% of samples as unusual |
 
@@ -194,7 +198,7 @@ and the score shows how the model does on wells it has never seen.
 | `TheFinalOne.ipynb` | `static/` (not in git) | South India: cleaning, labels, 7 models compared, Random Forest chosen, anomaly detection |
 | `North_India_Groundwater_Simplified_ML_Deployment.ipynb` | `static/` (not in git) | North India: chloride-class Logistic Regression (Priyanshu's model) |
 | `West_Central_India_Random_Forest.ipynb` | `Desktop\SDC I\` | West + Central India Random Forest, written in **basic Python only** (plain loops and `if`s), runs in VS Code with Anaconda |
-| `Scarcity_Model.ipynb` | repo root | The 3 scarcity models (section 9), same basic style |
+| `Scarcity_Model.ipynb` | repo root | The 4 regional scarcity models (section 9), same basic style |
 
 ### LSTM: considered, not recommended for this task
 
@@ -224,7 +228,8 @@ python offline scarcity preparation     # district population + weather (downloa
 For each region the server takes that region's samples and does the following:
 1. Picks the model by region (`region()` in `main.py`): **`southmodel.pkl`** for AP, Telangana, Karnataka, Kerala,
    TN and Puducherry; **`westmodel.pkl`** for Gujarat, Maharashtra, Rajasthan, Dadra & Nagar Haveli, Goa, Daman & Diu,
-   MP and Chhattisgarh; **`model.pkl`** for the rest. Each model is given the column names it was trained with.
+   MP and Chhattisgarh; **`eastmodel.pkl`** for Odisha, West Bengal, Bihar, Jharkhand and the North-East;
+   **`model.pkl`** for the rest. Each model is given the column names it was trained with.
 2. Fills missing readings with medians, then predicts Good / Moderate / Poor for every sample
 3. Runs the anomaly detector and the team chloride model, and looks up the scarcity risk
    (district: its own prediction; state: the average of its districts; mandal: none)
@@ -288,7 +293,7 @@ Files: `static/index.html`, `static/app.js`, `static/style.css`.
   - Within permissible limits (model)
   - Predicted Poor (model)
   - Chloride above permissible (team model)
-  - Scarcity risk next year (model): green below 20%, red at 60% or more
+  - Water scarcity risk, coming dry season (model): every district in India; green < 25%, red ≥ 75%
   - % exceeding each of the 12 BIS limits
 - **Filters:** year (2000–2024), include independent tests, street map background (OpenStreetMap), region search
 - **Water scarcity outlook panel** (always visible): average risk, districts at high risk (≥ 60%), top 5 most at risk
@@ -352,91 +357,111 @@ start it by hand). The project `.env` holds its URL. It is optional and only nee
 
 ---
 
-## 9. Water scarcity prediction (first version built)
+## 9. Water scarcity score (version 4, checked against 2026 reality)
 
-> Status: **first version built and live on the dashboard.** The definition of "scarcity" is a stand-in until
-> groundwater-level data is added (see "Next steps" below).
+> Status: **live on the home server** (not pushed to GitHub). Covers every district (587) and every mandal / tehsil
+> (6,347) in India for the dry season **Nov 2026 – May 2027**.
 
-### The question
+### How we got here (what went wrong in earlier versions)
 
-Will a district face **safe drinking-water scarcity next year**? The answer is a risk from 0 to 100%, shown on the
-map as "Scarcity risk next year (model)".
-
-### What "scarcity" means in this version
-
-We don't have groundwater-level or extraction data yet, so scarcity is defined from the water we *can* measure:
-
-> A district is in **scarcity** in a year when **25% or more of its tested samples are above BIS IS 10500
-> permissible limits** (hardness 600, calcium 200, magnesium 100, sulphate 400, chloride 1000 mg/L).
-
-This is measured straight from the lab readings, not from our other models. The model forecasts it **one year ahead**.
-
-### Data (per district, per year)
-
-| Input | Source | File |
+| Version | Idea | Why it was not good enough |
 |---|---|---|
-| Unsafe share this year, average EC | CGWB samples | `samples.csv` |
-| Monsoon rainfall (June–September), yearly rainfall, monsoon vs normal (%) | NASA POWER monthly rainfall, 2000–2024, at each district's centre | `data/weather.csv` (120,600 rows, 402 districts) |
-| Average temperature, peak pre-monsoon heat (April–May max) | NASA POWER | `data/weather.csv` |
-| Population density | Census 2011 population ÷ district area from the map | `data/census_2011_districts.csv`, `data/districts.csv` (401 of 402 districts matched) |
+| 1 | Forecast *unsafe* water from quality data | It measured water quality, not water running out. It could not see a failed monsoon (e.g. Telangana 2026). |
+| 2 | Random Forest forecasting a "drought dry season" from NASA POWER rainfall and soil moisture | NASA's reanalysis rainfall was badly wrong for 2026 in several states: Punjab +10% vs −37% real, Haryana +11% vs −21%, Rajasthan −7% vs −23%. |
+| 3 | Same model with **IMD** gauge-based rainfall | Rainfall now matched reality, but the target was still NASA's *modelled* soil moisture. Forecasts could contradict the rain: Fatehgarh Sahib −71% rain → low risk; The Dangs +58% rain → high risk. It also ignored reservoirs. |
+| **4** | **Combined score from measured indicators + the forecast**, like the Government's *Manual for Drought Management* | Matches the 2026 drought declarations (AUC 0.91, below) |
 
-Only district-years with at least 5 tested samples are used: 5,345 district-years, 3,747 of them with a known next
-year to learn from. 27% of those are scarcity years.
+### The score (0–100)
 
-`offline scarcity preparation` builds `data/districts.csv` and `data/weather.csv`. NASA POWER is free and needs no key; downloads
-are cached in `data/weather/` (about 7 MB, not in git).
+| Indicator | Weight | 0 = no stress | 1 = severe | Source |
+|---|---|---|---|---|
+| Monsoon rain vs normal | 40% | normal or above | −60% or worse | IMD 0.25° gridded rainfall, per district / mandal (`offline rain preparation`) |
+| Reservoir storage vs normal | 30% | normal or above | −60% or worse | CWC bulletin, 8 Oct 2026, by state (`data/reservoirs_2026.csv`) |
+| Dry-season drought outlook | 20% | 0% | 100% | Random Forest per region (`Scarcity_Model.ipynb`, steps 1–6) |
+| Groundwater stress | 10% | stage of extraction ≤ 60% | ≥ 100% (over-exploited) | CGWB 2025 |
 
-### Models and results
+- If a state has no reservoir figure, the other weights are scaled up to 100%.
+- Bands: below 25 low, 25–50 moderate, 50–75 high, 75+ severe.
+- **Mandals** use their own IMD monsoon rainfall; the other indicators come from their district or state.
 
-There is one Random Forest per region (300 trees, `class_weight="balanced"`), made in `Scarcity_Model.ipynb`.
+### Rainfall check (2026 monsoon, % from normal, by state)
 
-They are **trained on 2000–2014 and tested on 2015 onwards**, years the models never saw. Each is compared with a
-simple rule that uses no ML: "next year will look like this year".
+| State | Reported (IMD via news) | IMD grid (ours) | NASA (old) |
+|---|---|---|---|
+| Punjab | −37 | −37 | +10 |
+| Haryana | −21 | −17 | +11 |
+| Rajasthan | −23 | −21 | −7 |
+| Telangana | −24 | −22 | −25 |
+| Andhra Pradesh | −33 | −24 | −13 |
+| Karnataka | −34 | −31 | −38 |
+| Maharashtra | −23 | −21 | −20 |
+| Tamil Nadu | −24 | −31 | −29 |
+| Gujarat | −12 | −7 | −20 |
+| Bihar | −32 | −19 | −8 |
+| Odisha | +22 | +25 | +21 |
+| Uttar Pradesh | +7 | +14 | +27 |
+| Meghalaya | −60 | −22 | −4 |
 
-| Region | Test rows | Accuracy | Recall (scarcity caught) | Simple rule recall | AUC | AUC without weather |
-|---|---|---|---|---|---|---|
-| North | 184 | 0.83 | **0.96** | 0.78 | **0.94** | 0.92 |
-| South | 213 | 0.78 | **0.70** | 0.61 | 0.87 | 0.88 |
-| West + Central | 580 | 0.85 | **0.76** | 0.67 | **0.93** | 0.92 |
+Mean error: **IMD 6.9 points, NASA 15.6**. Correlation with reported: **IMD 0.89, NASA 0.57**. The Northeast is still
+under-counted: our "normal" is 2000–2025 (IMD uses 1971–2020), and the real-time grid has few gauges there.
 
-- In every region the model **catches more scarcity than the simple rule**, at about the same accuracy.
-- **Weather helps in North and West + Central** (AUC up about 0.02). In South it doesn't (yet).
-- The strongest inputs are this year's unsafe share and EC (about 0.6–0.7 of the importance together). Rainfall and
-  temperature add the rest.
-- CGWB tested far fewer districts after 2017, so recent years are thin. This is why the test starts in 2015.
+### Check against what happened in 2026 (state averages)
 
-### Output
+| State | Score | Monsoon (IMD grid) | Reservoirs vs normal | Officially declared drought |
+|---|---|---|---|---|
+| Tamil Nadu | 61.9 | −32% | −51% | not declared (north-east monsoon also −15%) |
+| Telangana | 60.0 | −24% | −49% | **yes** |
+| Andhra Pradesh | 58.5 | −28% | −56% | **yes** (21 of 28 districts) |
+| Karnataka | 57.1 | −35% | −28% | **yes** (217 of 240 taluks) |
+| Maharashtra | 55.9 | −29% | – | **yes** (265 of 358 talukas) |
+| Punjab | 51.7 | −40% | −25% | no (canals + over-exploited groundwater) |
+| Rajasthan | 51.3 | −23% | −35% | **yes** (14 districts) |
+| Gujarat | 31.9 | −13% | normal (Sardar Sarovar full) | **yes**, but only 4 districts. Our high ones: Jamnagar, Banaskantha, Porbandar |
+| Bihar | 23.3 | −19% | near normal | no |
+| Madhya Pradesh | 16.3 | −3% | normal | no |
+| Uttar Pradesh | 6.5 | +15% | +21% | no |
+| Odisha | 5.3 | +25% | +14% | no (wettest monsoon in 20 years) |
 
-For each district, the latest year that has samples and weather (mostly 2021–2023) is used to predict the year after.
+- The score separates the drought-declared states from the others with **AUC 0.91**. No state with a normal or surplus
+  monsoon scores above **20**.
+- Highest districts: Solapur (86), Thanjavur (84), Jalor (84), Ahmadnagar (83), Chikkaballapura (80).
+- **Andhra Pradesh is not in surplus in 2026.** The July "+21% reservoirs" figure came before a failed August and
+  September; by October its reservoirs were −56% and 21 of 28 districts had declared drought. Inside AP, the north
+  coast and the Godavari delta score low (Srikakulam 27, Vizianagaram 33, East Godavari 35), while Rayalaseema scores as
+  high as Telangana (YSR 70, Prakasam 67, Kurnool 64).
 
-- **Predictions:** `scarcity/scarcity_predictions.csv`, 384 districts. Each row has the risk %, the year of data
-  used, the unsafe share now, monsoon vs normal, pre-monsoon heat and density.
-- **The 3 models:** `scarcity/scarcity_<region>.pkl`
-- **Scores and definition:** `scarcity/scarcity_info.json`
+### The forecast model inside the score (steps 1–6 of the notebook)
 
-The server only reads the CSV.
+- **Model:** one Random Forest per region (North, South, West + Central, East)
+- **Target:** whether the coming dry season (Nov–May) will be among the district's driest 20% for soil moisture
+- **Training:** monsoon years 2000–2015; tested on 2016–2025
+- **Inputs:**
+  - IMD monsoon and October rain vs normal
+  - NASA soil moisture (October and last summer) and heat
+  - normal rainfall
+  - CGWB groundwater
+  - population density
+- **Results:** recall 0.72–0.88, AUC 0.88–0.97
 
-- **Highest-risk states (average of districts):** Rajasthan 64%, Haryana 55%, Delhi 53%, Tamil Nadu 53%
-- **Lowest-risk states:** Chhattisgarh 1%, Kerala 0.4%
-- **Highest-risk districts:** Barmer, Jaisalmer, Hanumangarh and Jodhpur (Rajasthan), Bhiwani (Haryana), all above 94%
+### Sources
 
-### Limits of this version
+- **Rainfall:** IMD gridded rainfall (imdpune.gov.in; 2000–2025 archive, June–October 2026 real-time)
+- **Soil moisture and heat:** NASA POWER (GWETROOT, T2M_MAX)
+- **Groundwater:** CGWB Dynamic Ground Water Resources 2022–2025 (Esri India Living Atlas)
+- **Reservoirs:** CWC bulletin of 8 October 2026 (via FarMart research report). States without a figure are left out of the 30%.
+- **Population:** Census 2011
+- **Drought declarations:** Down To Earth (8 Oct and 23 Nov 2026)
+- **State monsoon figures:** FarMart, Asianet, SANDRP
 
-- "Scarcity" here means **unsafe water**, not **too little water**. A district with plenty of water that is unsafe
-  counts as scarce, and a district running dry with clean water doesn't.
-- The model mostly learns that districts which are bad stay bad. Weather adds a little.
-- Population is from 2011 and doesn't change over the years.
-- Weather is taken at one point per district (its centre).
+### Limits and next steps
 
-### Next steps
-
-1. Add **groundwater level** (CGWB / India-WRIS monitoring wells, pre- and post-monsoon) and the **stage of
-   groundwater extraction** (CGWB Dynamic Ground Water Resources: Safe / Semi-critical / Critical / Over-exploited).
-   This would turn "unsafe water" into "safe water available", or let us use the official categories as the target.
-2. Add demand: current population estimates, irrigation, Jal Jeevan Mission tap connections
-3. Try seasonal (pre- vs post-monsoon) forecasts. Time-series models such as LSTM fit better here than in the
-   quality task, because rainfall and water levels are real sequences. Try one only if it beats the Random Forest.
-4. Confirm with Jal Shakti which definition of scarcity they want to act on
+1. **Reservoirs:** add the latest CWC weekly bulletin, for all states (the PDFs are at rsms.cwc.gov.in, but no
+   listing was found)
+2. **Groundwater levels:** CGWB / India-WRIS wells; they would show this year's fall (Telangana's 3 m drop), which
+   the stage of extraction does not
+3. **Northeast rainfall normals:** use IMD's 1971–2020 normals instead of our 2000–2025 average
+4. **Update every October:** run `fetch_imd.sh`, `offline rain preparation`, `offline scarcity preparation`, update `data/reservoirs_2026.csv`,
+   then re-run the notebook
 
 ---
 

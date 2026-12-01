@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Drinking Water Quality Dashboard · Ministry of Jal Shakti</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=2026-12-01b">  <!-- bump ?v= after changing the file -->
+  <link rel="stylesheet" href="style.css?v=2026-12-02a">  <!-- bump ?v= after changing the file -->
 </head>
 <body>
   <header>
@@ -24,7 +24,7 @@
         <select id="metric"><option value="safe">Within permissible limits (model)</option>
           <option value="poor">Predicted Poor quality (model)</option>
           <option value="chloride">Chloride above permissible (team model)</option>
-          <option value="scarcity">Scarcity risk next year (model)</option></select>
+          <option value="scarcity">Water scarcity score, coming dry season</option></select>
         <select id="year"><option value="">All years</option></select>
       </div>
       <label class="toggle"><input type="checkbox" id="independent"> Include independent tests</label>
@@ -37,16 +37,19 @@
         <div><b id="k-unusual">–</b>Unusual samples</div>
       </div>
       <section id="scarcity">
-        <h2>Water scarcity outlook <small>next year</small></h2>
+        <h2>Water scarcity outlook <small id="s-season">coming dry season</small></h2>
         <div class="scarcity-kpis">
-          <div><b id="s-avg">–</b>Average risk</div>
-          <div><b id="s-high">–</b>Districts at high risk (≥ 60%)</div>
+          <div><b id="s-avg">–</b>Average score</div>
+          <div><b id="s-high">–</b><span id="s-high-label">Districts with severe score (≥ 75)</span></div>
         </div>
         <p class="hint" id="s-title">Most at risk</p>
         <ol id="s-top"></ol>
         <button id="s-map">Show scarcity on the map</button>
-        <p class="hint">Chance that 25% or more of a district's water samples will be above BIS limits next year.
-          Based on rainfall, temperature, population and this year's water quality.</p>
+        <p class="hint" id="s-why"></p>
+        <p class="hint">Score 0–100 for the coming dry season (November to May, until the next monsoon), for every
+          district and mandal in India: 40% monsoon rain vs normal (IMD), 30% reservoir storage vs normal (CWC, 8 Oct 2026,
+          by state), 20% dry-season drought outlook (machine-learning model) and 10% groundwater stress (CGWB 2025).
+          Below 25 low, 25–50 moderate, 50–75 high, 75+ severe.</p>
       </section>
 
       <div class="legend" id="legend"></div>
@@ -91,6 +94,6 @@
   </main>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=2026-12-01b"></script>
+  <script src="app.js?v=2026-12-02a"></script>
 </body>
 </html>

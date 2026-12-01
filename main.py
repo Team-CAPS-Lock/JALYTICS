@@ -48,16 +48,18 @@ LIMITS = {
 PARAMS = list(LIMITS)
 MAX_UPLOAD = 10_000
 
-# Three regional Random Forests with the same 4 inputs and classes (Good / Moderate / Poor).
+# Four regional Random Forests with the same 4 inputs and classes (Good / Moderate / Poor).
 # Each sample is scored by the model of its region (see region()).
 SOUTH = {"andhra pradesh", "telangana", "karnataka", "kerala", "tamil nadu", "puducherry"}
 WEST = {"gujarat", "maharashtra", "rajasthan", "dadara & nagar havelli", "goa", "daman & diu",
         "madhya pradesh", "chhattisgarh"}   # West + Central India
+EAST = {"odisha", "west bengal", "bihar", "jharkhand", "assam", "tripura", "meghalaya", "arunachal pradesh", "arunanchal pradesh",
+        "nagaland", "manipur", "mizoram", "sikkim"}   # East + North-East India
 
 
 def region(state) -> str:
     s = str(state).strip().casefold()
-    return "south" if s in SOUTH else "west" if s in WEST else "north"
+    return "south" if s in SOUTH else "west" if s in WEST else "east" if s in EAST else "north"
 
 
 MODELS = {
@@ -73,6 +75,12 @@ MODELS = {
                       "Chhattisgarh (58,282 rows, 7,355 wells)",
         "test_accuracy": 0.897, "macro_f1": 0.89, "poor_recall": 0.92,
         "method": "notebook West_Central_India_Random_Forest.ipynb: Random Forest, 3 classes (BIS acceptable / permissible)"}),
+    "east": (joblib.load("eastmodel.pkl"), {                                    # East_India_Random_Forest.ipynb
+        "inputs": MODEL_INPUTS, "classes": ["Good", "Moderate", "Poor"],
+        "trained_on": "CGWB groundwater, East + North-East India: Odisha, West Bengal, Bihar, Jharkhand, Assam, "
+                      "Tripura, Meghalaya, Arunachal Pradesh, Nagaland (14,859 rows, 4,444 wells)",
+        "test_accuracy": 0.889, "macro_f1": 0.84, "poor_recall": 0.89,
+        "method": "notebook East_India_Random_Forest.ipynb: Random Forest, 3 classes (BIS acceptable / permissible)"}),
 }
 anomaly = joblib.load("anomaly.pkl")   # Isolation Forest: -1 = unusual sample
 # Team model (Priyanshu, api/model.pkl): chloride class from 9 readings, Logistic Regression, North India notebook.
@@ -84,20 +92,31 @@ CHLORIDE_INFO = {"name": "Chloride class (team model)", "inputs": CHLORIDE_INPUT
                  "trained_on": "CGWB groundwater, North India (notebook North_India_Groundwater…)",
                  "test_accuracy": 0.940, "macro_f1": 0.873, "poor_recall": 0.92,
                  "method": "Logistic Regression; label = chloride ≤250 / ≤1000 / >1000 mg/L"}
-# Scarcity model (Scarcity_Model.ipynb): chance that a district faces safe-water scarcity next year.
-# The notebook saves one prediction per district; the server only reads them.
+# Scarcity model (Scarcity_Model.ipynb): chance that the coming dry season (Nov-May) is a drought season, predicted
+# at the end of the monsoon from IMD rainfall, soil moisture, heat, groundwater stress and population.
+# The notebook saves one prediction per district and per mandal; the server only reads them.
 scarcity = pd.read_csv("scarcity/scarcity_predictions.csv")
 SCARCITY_INFO = json.load(open("scarcity/scarcity_info.json"))
 SCARCITY_RISK = {(str(s).casefold(), str(d).casefold()): r
                  for s, d, r in zip(scarcity["state"], scarcity["district"], scarcity["risk_pct"])}
+scarcity_mandals = pd.read_csv("scarcity/scarcity_mandal_predictions.csv")
+MANDAL_RISK = {(str(s).casefold(), str(d).casefold(), str(m).casefold()): r for s, d, m, r in
+               zip(scarcity_mandals["state"], scarcity_mandals["district"], scarcity_mandals["mandal"],
+                   scarcity_mandals["risk_pct"])}
 
 
 def scarcity_risk(level, g):
-    """District: its own risk. State: average of its districts. Mandal: none (the model works per district)."""
+    """Mandal / district: its own risk. State: average of all its districts."""
     if level == "mandal":
-        return None
-    pairs = set(zip(g["state"].astype(str).str.casefold(), g["district"].astype(str).str.strip().str.casefold()))
-    risks = [SCARCITY_RISK[p] for p in pairs if p in SCARCITY_RISK]
+        k = (str(g["state"].iloc[0]).casefold(), str(g["district"].iloc[0]).strip().casefold(),
+             str(g["mandal"].iloc[0]).strip().casefold())
+        return MANDAL_RISK.get(k)
+    if level == "state":
+        state = str(g["state"].iloc[0]).casefold()
+        risks = [r for (s, d), r in SCARCITY_RISK.items() if s == state]
+    else:
+        pairs = set(zip(g["state"].astype(str).str.casefold(), g["district"].astype(str).str.strip().str.casefold()))
+        risks = [SCARCITY_RISK[p] for p in pairs if p in SCARCITY_RISK]
     return round(sum(risks) / len(risks), 1) if risks else None
 
 
@@ -127,10 +146,11 @@ app = FastAPI(title="Water Quality API")
 
 @app.middleware("http")
 async def no_stale_pages(request, call_next):
-    """Browsers and Cloudflare must check for a newer page, JS or CSS every time (map files can stay cached)."""
+    """Browsers and Cloudflare must check for a newer page, JS, CSS or map file every time (an unchanged file
+    costs only a short "not modified" reply, thanks to its ETag)."""
     response = await call_next(request)
     path = request.url.path
-    if path == "/" or path.endswith((".html", ".js", ".css")):
+    if path == "/" or path.endswith((".html", ".js", ".css", ".geojson")):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
@@ -172,11 +192,14 @@ def exceed_pct(values: pd.Series, limit: dict):
 
 @app.get("/api/model")
 def about_model():
-    names = {"north": "North India", "south": "South India", "west": "West + Central India"}
+    names = {"north": "North India", "south": "South India", "west": "West + Central India",
+             "east": "East + North-East India"}
     scores = "; ".join(f'{r["region"]}: accuracy {r["model accuracy"]}, recall {r["model recall"]}, AUC {r["model AUC"]}'
                        for r in SCARCITY_INFO["results"])
-    scarcity_info = {"name": SCARCITY_INFO["name"], "method": "Random Forest per region; " + SCARCITY_INFO["definition"],
-                     "trained_on": "CGWB samples + NASA POWER weather + Census 2011 population, per district and year",
+    scarcity_info = {"name": SCARCITY_INFO["name"],
+                     "method": SCARCITY_INFO["score"] + ". Outlook model: Random Forest per region; " + SCARCITY_INFO["definition"],
+                     "trained_on": "IMD gridded rainfall 2000-2026, NASA POWER soil moisture and heat, CWC reservoirs, "
+                                   "CGWB groundwater 2022-2025, Census 2011 population; every district and mandal",
                      "summary": f'{SCARCITY_INFO["test"]}. {scores}', "details": SCARCITY_INFO}
     return {**{k: {"name": names[k], **info} for k, (_, info) in MODELS.items()}, "chloride": CHLORIDE_INFO,
             "scarcity": scarcity_info}
@@ -198,6 +221,14 @@ def predict(x: pd.DataFrame, states: pd.Series) -> np.ndarray:
             rf = MODELS[name][0]  # each model expects the column names it was trained with
             out[rows] = rf.predict(x[rows].set_axis(rf.feature_names_in_, axis=1))
     return out
+
+
+@app.get("/api/scarcity/mandals")
+def scarcity_mandal_list(state: str, district: str):
+    """Scarcity risk for every mandal of one district, highest first."""
+    rows = scarcity_mandals[(scarcity_mandals["state"].str.casefold() == state.strip().casefold())
+                            & (scarcity_mandals["district"].str.casefold() == district.strip().casefold())]
+    return json.loads(rows.sort_values("risk_pct", ascending=False).to_json(orient="records"))
 
 
 @app.get("/api/scarcity")
