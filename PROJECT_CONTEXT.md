@@ -240,6 +240,7 @@ For each region the server takes that region's samples and does the following:
 | `GET /api/limits` | BIS IS 10500 limits (`LIMITS` in `main.py`) |
 | `GET /api/years` | Years present in the data |
 | `GET /api/model` | Name, method, training data and scores of each model (quality, chloride and scarcity) |
+| `GET /api/scarcity` | Scarcity risk next year for every district, highest first (feeds the "Water scarcity outlook" panel) |
 | `GET /api/independent?limit=20` | Latest public submissions |
 | `POST /api/samples` | Adds public test results: a JSON list (1–10,000) of `{state, district, mandal, ph, Conductivity, Sodium, Bicarbonate, Hardness, Solids, Sulfate, Chloride}`. Readings are optional, must be ≥ 0, and pH must be 0–14 |
 | `GET /geo/*.geojson`, `GET /` | Map boundaries and the web page |
@@ -290,6 +291,8 @@ Files: `static/index.html`, `static/app.js`, `static/style.css`.
   - Scarcity risk next year (model): green below 20%, red at 60% or more
   - % exceeding each of the 12 BIS limits
 - **Filters:** year (2000–2024), include independent tests, street map background (OpenStreetMap), region search
+- **Water scarcity outlook panel** (always visible): average risk, districts at high risk (≥ 60%), top 5 most at risk
+  for the current view, and a button to colour the map by scarcity
 - **KPI cards:** regions, samples, within-limits % with the Good / Moderate / Poor split, worst parameter, unusual
   samples
 - **Region table:** sorted worst-first. Clicking a row works like clicking the map.

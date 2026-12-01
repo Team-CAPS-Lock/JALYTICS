@@ -190,6 +190,12 @@ def predict(x: pd.DataFrame, states: pd.Series) -> np.ndarray:
     return out
 
 
+@app.get("/api/scarcity")
+def scarcity_list():
+    """Scarcity risk next year for every district (from Scarcity_Model.ipynb), highest first."""
+    return json.loads(scarcity.to_json(orient="records"))
+
+
 @app.get("/api/limits")
 def limits():
     return LIMITS

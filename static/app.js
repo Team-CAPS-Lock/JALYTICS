@@ -30,6 +30,7 @@ let selectedMandal = null; // where new independent samples go
 let layer = null;          // boundaries currently on the map
 let source = null;         // current stream from the API
 let streetMap = null;      // OpenStreetMap background (optional)
+let scarcityList = [];     // scarcity risk per district, from /api/scarcity
 
 // ---------- Small helpers ----------
 
@@ -218,6 +219,7 @@ function render() {
   renderLegend();
   renderTable(regions);
   renderParameters(regions);
+  renderScarcity();
 }
 
 function renderCrumbs() {
@@ -291,7 +293,47 @@ function renderParameters(regions) {
   byId('k-worst').textContent = worst ? `${worst.label} ${worst.exceed}%` : '–';
 }
 
+// Water scarcity outlook: districts in the current view (India, a state, or one district)
+function renderScarcity() {
+  let list = scarcityList;
+  if (path.length > 0) list = list.filter(d => key(d.state) === key(path[0].name));
+  if (path.length > 1) list = list.filter(d => key(d.district) === key(path[1].name));
+
+  if (list.length === 0) {
+    byId('s-avg').textContent = '–';
+    byId('s-high').textContent = '–';
+    byId('s-top').innerHTML = '<li>No prediction for this area</li>';
+    return;
+  }
+
+  let total = 0, high = 0;
+  for (const d of list) {
+    total += d.risk_pct;
+    if (d.risk_pct >= 60) high += 1;
+  }
+  byId('s-avg').textContent = (total / list.length).toFixed(1) + '%';
+  byId('s-high').textContent = `${high} of ${list.length}`;
+
+  // The list from the API is already sorted, highest risk first
+  const top = list.slice(0, 5);
+  byId('s-title').textContent = path.length > 1 ? 'This district' : 'Most at risk';
+  let html = '';
+  for (const d of top) {
+    const where = path.length > 0 ? d.district : `${d.district}, ${d.state}`;
+    html += `<li><span>${escapeHtml(where)}</span>
+      <span class="bar"><i style="width:${d.risk_pct}%;background:${colorFor(100 - d.risk_pct)}"></i></span>
+      <b>${d.risk_pct}%</b></li>`;
+  }
+  byId('s-top').innerHTML = html;
+}
+
 // ---------- Controls ----------
+
+// Colour the map by scarcity risk
+byId('s-map').onclick = () => {
+  byId('metric').value = 'scarcity';
+  byId('metric').onchange();
+};
 
 byId('metric').onchange = () => {
   metric = byId('metric').value;
@@ -344,6 +386,11 @@ byId('rows').onclick = event => {
 };
 
 // ---------- Lists filled once from the API ----------
+
+async function loadScarcity() {
+  scarcityList = await (await fetch('/api/scarcity')).json();
+  renderScarcity();
+}
 
 async function loadLists() {
   limits = await (await fetch('/api/limits')).json();
@@ -454,5 +501,6 @@ byId('csv').onchange = async event => {
 // ---------- Start ----------
 
 loadLists();
+loadScarcity();
 loadRecent();
 show();
