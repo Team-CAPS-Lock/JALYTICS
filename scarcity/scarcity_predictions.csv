@@ -1,0 +1,385 @@
+state,district,region,data_year,risk_pct,unsafe_share_now,monsoon_vs_normal_pct,temp_max_premonsoon,density
+Rajasthan,Barmer,west,2023,99.1,66.7,31.7,44.1,91.9
+Rajasthan,Jaisalmer,west,2023,96.9,40.7,5.9,43.5,17.5
+Rajasthan,Hanumangarh,west,2023,96.7,66.7,16.3,44.8,179.6
+Rajasthan,Jodhpur,west,2023,96.5,66.0,28.8,44.4,161.6
+Haryana,Bhiwani,north,2023,94.7,60.0,-6.2,44.7,354.5
+Gujarat,Amreli,west,2021,93.9,38.1,5.9,39.3,191.3
+Tamil Nadu,Salem,south,2022,93.5,60.7,45.2,39.5,667.7
+Rajasthan,Dausa,west,2023,93.3,66.7,-1.3,45.9,471.4
+Haryana,Mewat,north,2023,93.1,70.0,2.7,45.7,744.0
+Haryana,Hisar,north,2023,92.6,50.0,-14.6,44.4,416.6
+Rajasthan,Bharatpur,west,2023,92.4,52.4,15.7,46.5,505.7
+Rajasthan,Jalor,west,2023,92.3,44.4,60.1,44.8,170.8
+Gujarat,Junagadh,west,2021,92.2,31.6,6.2,39.1,331.2
+Tamil Nadu,Tirunelveli,south,2022,91.5,36.7,-30.7,39.1,452.7
+Tamil Nadu,Virudunagar,south,2022,90.7,52.4,21.2,38.9,443.1
+Tamil Nadu,Namakkal,south,2022,90.7,66.7,45.2,39.5,507.1
+Haryana,Rohtak,north,2023,90.5,63.6,-6.8,44.8,619.1
+Tamil Nadu,Tiruchirappalli,south,2022,89.2,45.0,40.7,39.4,604.0
+Rajasthan,Nagaur,west,2023,89.0,62.5,35.8,44.3,187.9
+Rajasthan,Sawai Madhopur,west,2023,88.8,42.9,0.5,45.4,266.0
+Tamil Nadu,Perambalur,south,2022,88.1,36.4,32.9,39.9,322.4
+Tamil Nadu,Thoothukkudi,south,2022,88.1,37.0,-22.1,37.7,377.9
+NCT of Delhi,South West,north,2018,88.0,71.4,28.4,46.5,5295.5
+NCT of Delhi,West,north,2018,87.4,66.7,28.4,46.5,20846.3
+Haryana,Palwal,north,2023,87.1,57.9,12.6,45.9,789.9
+Rajasthan,Karauli,west,2023,86.6,37.5,0.5,45.4,295.8
+Uttar Pradesh,Mainpuri,north,2018,85.5,45.5,48.3,47.2,693.8
+Tamil Nadu,Tiruppur,south,2022,85.1,36.4,65.5,39.2,476.6
+Haryana,Sirsa,north,2023,84.8,34.6,6.0,45.0,306.6
+Punjab,Muktsar,north,2023,84.8,33.3,73.8,46.4,347.6
+Tamil Nadu,Erode,south,2022,84.6,34.8,51.9,38.6,390.8
+Haryana,Mahendragarh,north,2023,83.3,28.6,-7.5,44.7,479.3
+Rajasthan,Bikaner,west,2023,82.9,30.4,22.6,44.6,78.3
+Rajasthan,Churu,west,2023,82.6,27.8,9.7,44.3,146.9
+Uttar Pradesh,Agra,north,2018,82.6,66.7,42.5,47.1,1100.3
+Rajasthan,Pali,west,2023,82.6,30.0,38.9,44.3,165.5
+Rajasthan,Ajmer,west,2023,82.0,40.0,14.2,44.3,303.9
+Gujarat,Bhavnagar,west,2021,81.7,23.5,13.8,41.6,344.1
+Gujarat,Patan,west,2018,80.7,28.6,-45.2,46.3,238.4
+Rajasthan,Ganganagar,west,2023,80.5,40.0,22.3,44.9,185.1
+Haryana,Faridabad,north,2023,80.3,44.4,10.4,45.0,2159.6
+Karnataka,Bijapur,south,2016,79.9,38.6,28.9,44.0,207.5
+Tamil Nadu,Pudukkottai,south,2018,79.2,34.8,-25.4,40.1,347.6
+Andhra Pradesh,Krishna,south,2018,78.7,37.1,4.9,43.5,527.8
+Tamil Nadu,Dharmapuri,south,2022,78.5,52.9,74.7,39.3,333.6
+Rajasthan,Bhilwara,west,2023,77.3,42.9,14.8,43.5,230.5
+NCT of Delhi,North West,north,2021,77.2,66.7,57.4,43.4,8272.7
+Tamil Nadu,Ramanathapuram,south,2018,77.1,54.5,-43.8,36.5,343.1
+Tamil Nadu,Vellore,south,2022,76.8,33.3,57.0,40.6,648.8
+Tamil Nadu,Karur,south,2022,75.4,25.0,44.0,39.2,368.0
+Punjab,Bathinda,north,2023,75.2,34.6,47.0,46.0,413.5
+Andhra Pradesh,Guntur,south,2018,74.9,39.1,-19.0,44.3,427.7
+Karnataka,Bagalkot,south,2016,74.4,51.6,1.4,42.4,287.9
+Haryana,Sonipat,north,2023,73.9,55.2,6.6,44.5,674.1
+Andhra Pradesh,Kurnool,south,2018,73.7,31.8,-37.8,44.7,227.6
+Rajasthan,Jaipur,west,2023,73.0,36.0,4.1,44.2,590.3
+Maharashtra,Solapur,west,2023,71.9,22.6,-17.5,42.4,290.1
+Haryana,Gurgaon,north,2023,69.7,23.5,5.0,45.2,1228.2
+Telangana,Nalgonda,south,2018,68.7,33.3,-23.0,44.7,248.0
+Karnataka,Koppal,south,2022,68.0,18.8,51.6,40.8,249.9
+Punjab,Mansa,north,2023,65.4,33.3,47.9,46.3,349.4
+Rajasthan,Sikar,west,2023,64.4,20.0,11.9,43.8,349.1
+Andhra Pradesh,West Godavari,south,2018,64.1,30.3,7.6,43.6,507.1
+Haryana,Jind,north,2023,63.6,35.3,7.4,45.2,494.3
+Andhra Pradesh,Y.s.r.,south,2018,62.4,14.7,-38.8,44.6,190.4
+Karnataka,Bellary,south,2022,61.1,23.1,51.0,39.8,290.7
+Andhra Pradesh,Prakasam,south,2018,61.1,23.1,-28.5,41.1,192.0
+Haryana,Kaithal,north,2023,60.6,48.1,41.4,45.4,468.9
+Rajasthan,Tonk,west,2023,60.5,28.6,-3.3,45.0,196.5
+Madhya Pradesh,Bhind,west,2022,60.0,15.4,14.6,48.6,381.9
+Haryana,Jhajjar,north,2023,59.6,20.0,5.0,45.2,495.8
+Gujarat,Narmada,west,2021,58.6,22.2,-7.0,42.7,209.5
+Andhra Pradesh,Sri Potti Sriramulu Nellore,south,2018,57.4,19.2,-32.3,39.8,225.9
+Uttar Pradesh,Hamirpur,north,2018,57.4,33.3,20.9,47.6,259.8
+Rajasthan,Udaipur,west,2023,56.9,20.0,39.2,42.5,258.0
+Tamil Nadu,Thiruvarur,south,2018,56.5,20.0,-31.6,37.4,556.5
+Rajasthan,Pratapgarh,west,2021,55.8,40.0,-0.4,43.7,201.9
+Maharashtra,Aurangabad,west,2023,55.7,11.8,-12.2,42.5,366.6
+Tamil Nadu,Krishnagiri,south,2022,54.9,42.3,122.6,38.9,365.8
+Rajasthan,Jhunjhunun,west,2023,54.8,10.0,-1.7,44.1,362.0
+Maharashtra,Osmanabad,west,2023,54.0,4.5,-9.5,41.2,219.4
+Andhra Pradesh,East Godavari,south,2018,53.6,26.7,5.5,42.6,473.9
+Maharashtra,Dhule,west,2023,53.4,12.5,-15.7,43.3,286.2
+Tamil Nadu,Viluppuram,south,2022,51.5,14.3,18.5,40.3,476.8
+Rajasthan,Rajsamand,west,2023,51.0,20.0,37.5,43.7,241.6
+Maharashtra,Sangli,west,2023,51.0,4.9,-13.2,41.0,330.1
+Punjab,Faridkot,north,2023,50.7,9.1,91.2,46.7,427.0
+Rajasthan,Bundi,west,2023,50.7,33.3,-15.9,45.2,199.6
+Uttar Pradesh,Mahamaya Nagar,north,2018,49.4,60.0,31.8,46.9,887.0
+Karnataka,Dharwad,south,2022,48.8,22.2,16.9,40.4,432.3
+Madhya Pradesh,Datia,west,2022,47.6,0.0,15.7,48.6,418.0
+Haryana,Panipat,north,2023,46.6,23.5,15.4,44.5,986.4
+Telangana,Mahbubnagar,south,2018,46.1,30.6,-36.9,44.2,220.9
+Karnataka,Gadag,south,2022,46.0,9.1,47.3,40.4,229.5
+Gujarat,Banas Kantha,west,2018,45.3,14.3,-40.1,46.0,293.4
+Maharashtra,Parbhani,west,2023,44.8,0.0,-2.0,43.8,290.2
+Madhya Pradesh,Rajgarh,west,2022,43.9,20.0,25.6,47.0,252.7
+Madhya Pradesh,Sheopur,west,2022,43.6,4.8,16.6,47.2,105.4
+Rajasthan,Alwar,west,2023,43.5,22.2,-0.8,46.2,443.4
+Uttar Pradesh,Aligarh,north,2018,43.1,40.0,17.2,46.8,984.4
+Madhya Pradesh,Mandsaur,west,2022,43.0,25.0,7.8,46.3,238.2
+Karnataka,Raichur,south,2022,42.9,9.8,25.1,42.6,228.5
+Maharashtra,Buldana,west,2022,42.8,23.7,30.4,44.4,265.7
+Rajasthan,Sirohi,west,2023,42.8,10.0,59.1,43.8,201.4
+Tamil Nadu,Tiruvannamalai,south,2021,42.3,20.7,25.4,42.2,398.7
+Karnataka,Chitradurga,south,2022,42.0,0.0,51.1,40.3,196.7
+Jammu & Kashmir,Baramula,north,2021,41.1,37.5,12.3,25.3,571.1
+Jammu & Kashmir,Reasi,north,2021,41.1,33.3,22.7,35.3,138.3
+Uttar Pradesh,Jhansi,north,2018,41.0,20.0,28.7,47.6,395.1
+Maharashtra,Jalgaon,west,2022,40.9,13.8,27.6,46.0,359.9
+Gujarat,Kachchh,west,2021,40.2,5.0,18.1,42.4,49.6
+Uttar Pradesh,Kanpur Dehat,north,2016,40.0,20.0,-0.1,47.3,560.8
+Uttarakhand,Udham Singh Nagar,north,2021,39.4,27.8,-17.1,42.1,600.9
+Rajasthan,Dungarpur,west,2021,38.9,10.0,-13.4,43.3,367.6
+Madhya Pradesh,Sehore,west,2022,38.8,21.1,48.7,46.7,200.0
+Gujarat,Porbandar,west,2021,38.2,17.6,22.8,41.6,256.2
+Jammu & Kashmir,Rajouri,north,2021,37.4,38.2,22.8,31.5,334.2
+Madhya Pradesh,Neemuch,west,2022,37.3,16.7,24.9,46.0,199.1
+Maharashtra,Jalna,west,2022,37.2,9.1,26.0,43.8,252.8
+Rajasthan,Chittaurgarh,west,2023,37.1,16.7,-10.0,43.8,202.5
+Tamil Nadu,Sivaganga,south,2018,36.5,14.3,-35.4,38.6,315.0
+Tamil Nadu,Thiruvallur,south,2021,36.2,21.6,12.5,40.0,1145.0
+Tamil Nadu,Coimbatore,south,2022,36.2,30.3,35.9,36.7,743.5
+NCT of Delhi,New Delhi,north,2018,35.7,20.0,27.5,46.5,3736.9
+Maharashtra,Bid,west,2023,35.6,13.6,-27.9,42.5,234.4
+Telangana,Khammam,south,2018,34.9,22.2,3.8,44.2,174.3
+Tamil Nadu,Dindigul,south,2021,33.3,17.1,42.0,38.3,355.9
+Uttarakhand,Almora,north,2021,33.1,27.3,-16.0,35.1,201.2
+Haryana,Fatehabad,north,2023,33.0,12.5,1.2,45.4,393.2
+Karnataka,Chamrajnagar,south,2016,32.9,21.7,-37.2,40.7,180.2
+Gujarat,Bharuch,west,2021,32.7,18.2,7.9,39.6,294.4
+Maharashtra,Latur,west,2023,32.4,4.5,0.5,41.7,364.1
+Jammu & Kashmir,Udhampur,north,2021,32.3,28.6,24.7,27.2,232.3
+Gujarat,Jamnagar,west,2021,32.1,3.1,22.6,36.5,198.7
+Madhya Pradesh,Morena,west,2022,32.0,0.0,9.7,48.4,395.2
+Madhya Pradesh,Gwalior,west,2022,31.4,6.7,13.1,47.8,390.4
+Tamil Nadu,Ariyalur,south,2022,30.9,0.0,33.5,39.7,386.9
+Telangana,Karimnagar,south,2018,29.8,18.5,0.2,45.4,317.8
+Maharashtra,Chandrapur,west,2022,29.8,14.9,41.1,46.0,195.3
+Madhya Pradesh,Rewa,west,2022,29.6,9.1,3.3,47.9,376.1
+Telangana,Warangal,south,2018,28.0,19.5,-1.5,45.0,274.8
+Telangana,Adilabad,south,2018,27.9,18.4,-1.3,45.5,171.2
+Madhya Pradesh,Ujjain,west,2022,27.1,15.0,10.5,45.8,326.8
+Madhya Pradesh,Chhatarpur,west,2022,26.0,10.3,9.9,47.8,202.8
+Madhya Pradesh,Barwani,west,2022,25.9,0.0,21.5,46.4,255.3
+Uttar Pradesh,Jalaun,north,2018,25.7,20.0,38.5,47.7,370.5
+Karnataka,Belgaum,south,2016,25.7,19.0,15.8,42.2,357.2
+Maharashtra,Hingoli,west,2023,25.6,0.0,-2.0,43.8,251.4
+Gujarat,Surendranagar,west,2021,25.5,0.0,-12.7,45.4,167.6
+Uttar Pradesh,Chitrakoot,north,2015,25.1,20.0,-23.8,46.5,322.5
+Madhya Pradesh,Alirajpur,west,2022,25.1,18.2,12.7,45.6,218.5
+Gujarat,Rajkot,west,2021,25.1,0.0,16.4,44.2,340.1
+Karnataka,Davanagere,south,2016,24.9,14.9,-47.7,41.3,327.5
+Madhya Pradesh,Shivpuri,west,2022,24.9,13.3,24.1,46.6,165.2
+Karnataka,Haveri,south,2022,24.2,30.4,-22.8,40.1,332.4
+Gujarat,Mahesana,west,2021,23.8,0.0,-23.6,45.4,461.7
+Andhra Pradesh,Chittoor,south,2018,23.5,11.6,-38.3,40.3,275.2
+Gujarat,Sabar Kantha,west,2021,23.2,7.7,-26.0,44.0,327.8
+NCT of Delhi,East,north,2018,23.1,0.0,27.5,46.5,26297.6
+Gujarat,Kheda,west,2021,23.0,0.0,-21.8,44.3,576.7
+Tamil Nadu,Nagappattinam,south,2022,22.7,0.0,33.6,34.8,650.5
+Jammu & Kashmir,Jammu,north,2021,21.9,22.7,29.5,42.7,764.6
+Tamil Nadu,Cuddalore,south,2022,21.9,0.0,21.7,40.4,704.7
+Punjab,Moga,north,2023,21.8,14.3,108.6,46.7,425.9
+Tamil Nadu,Madurai,south,2021,21.7,0.0,33.4,40.9,822.3
+Punjab,Ludhiana,north,2023,21.4,0.0,103.9,46.2,979.2
+Maharashtra,Nandurbar,west,2023,21.1,10.5,-10.0,44.2,279.9
+Punjab,Barnala,north,2016,20.9,0.0,-14.3,48.1,402.4
+Rajasthan,Baran,west,2023,20.9,20.0,-5.0,44.9,179.7
+Andhra Pradesh,Srikakulam,south,2018,20.9,17.4,16.0,34.7,428.5
+Gujarat,Surat,west,2021,20.9,9.5,-3.9,35.4,1406.1
+Maharashtra,Pune,west,2023,20.3,0.0,-8.2,41.0,602.9
+Tamil Nadu,Thanjavur,south,2022,19.8,9.1,51.9,37.9,708.0
+Karnataka,Bidar,south,2018,19.5,3.1,-38.0,43.8,313.1
+Punjab,Sahibzada Ajit Singh Nagar,north,2023,19.2,22.2,40.1,42.8,900.9
+Andhra Pradesh,Anantapur,south,2021,18.7,0.0,18.3,41.0,212.3
+Himachal Pradesh,Mandi,north,2021,18.2,20.0,3.4,34.1,253.7
+Maharashtra,Satara,west,2023,18.1,6.4,-3.4,40.3,286.2
+Uttar Pradesh,Kannauj,north,2015,18.1,14.3,-22.6,47.0,800.3
+Jammu & Kashmir,Kathua,north,2021,18.1,22.5,32.9,36.2,262.2
+Rajasthan,Dhaulpur,west,2021,18.1,0.0,14.5,44.2,399.8
+Madhya Pradesh,Indore,west,2022,17.8,10.0,34.7,46.6,838.5
+Maharashtra,Bhandara,west,2023,17.1,17.4,5.1,43.6,311.6
+Gujarat,Ahmadabad,west,2021,17.1,0.0,-4.5,43.1,898.7
+Rajasthan,Banswara,west,2023,17.0,0.0,21.5,44.8,399.7
+Gujarat,Anand,west,2021,16.9,0.0,-4.5,43.1,718.2
+Uttar Pradesh,Farrukhabad,north,2018,16.8,0.0,35.6,47.0,865.2
+Maharashtra,Washim,west,2023,16.7,0.0,1.5,44.6,230.9
+Tamil Nadu,Chennai,south,2021,16.0,6.7,12.5,40.0,36302.6
+Haryana,Ambala,north,2023,15.7,18.2,40.1,42.8,748.7
+Uttar Pradesh,Lucknow,north,2018,15.0,0.0,48.9,47.0,1812.7
+Uttar Pradesh,Etah,north,2018,15.0,0.0,44.5,46.9,708.1
+Punjab,Patiala,north,2023,15.0,8.7,41.4,45.4,570.8
+Uttar Pradesh,Fatehpur,north,2018,15.0,14.3,34.2,47.2,631.8
+Madhya Pradesh,Dhar,west,2022,14.7,11.8,17.5,46.5,268.8
+Karnataka,Gulbarga,south,2016,14.3,12.1,26.2,43.7,234.3
+Uttar Pradesh,Firozabad,north,2018,14.2,0.0,48.3,47.2,1042.6
+Telangana,Hyderabad,south,2021,14.1,12.5,35.4,40.8,22278.7
+Telangana,Medak,south,2021,14.0,0.0,38.9,41.1,311.1
+Uttar Pradesh,Sitapur,north,2018,13.7,0.0,40.5,46.9,777.9
+Uttar Pradesh,Ghazipur,north,2018,13.6,14.3,-13.6,46.6,1073.0
+Madhya Pradesh,West Nimar,west,2022,13.4,10.5,43.8,47.0,233.0
+Madhya Pradesh,Ratlam,west,2022,13.3,4.3,15.6,46.4,302.2
+Uttar Pradesh,Auraiya,north,2018,13.3,0.0,40.5,47.2,689.4
+Maharashtra,Wardha,west,2023,13.1,15.0,7.4,44.8,206.5
+Maharashtra,Yavatmal,west,2023,12.9,4.3,-0.9,45.0,205.1
+Telangana,Nizamabad,south,2018,12.8,8.7,-28.9,44.4,322.9
+Karnataka,Bangalore,south,2018,12.8,0.0,-39.4,38.5,4409.5
+Uttar Pradesh,Unnao,north,2018,12.8,0.0,48.7,46.9,678.1
+Tamil Nadu,Kanniyakumari,south,2022,12.4,5.9,-45.7,37.4,1107.4
+Madhya Pradesh,Shajapur,west,2022,12.2,0.0,14.8,46.6,240.6
+Punjab,Jalandhar,north,2023,12.2,0.0,83.8,44.8,845.3
+Punjab,Firozpur,north,2023,12.1,0.0,73.8,46.4,391.6
+Madhya Pradesh,Satna,west,2022,11.8,2.4,-6.1,46.9,298.2
+Punjab,Rupnagar,north,2023,11.7,0.0,68.6,44.3,496.1
+Uttar Pradesh,Bara Banki,north,2018,11.6,0.0,47.5,47.0,862.2
+Madhya Pradesh,Harda,west,2022,11.3,8.3,53.5,46.7,172.3
+Punjab,Shahid Bhagat Singh Nagar,north,2023,11.2,0.0,68.6,44.3,472.8
+Uttar Pradesh,Bareilly,north,2018,11.1,0.0,32.8,47.0,1179.6
+Maharashtra,Raigarh,west,2023,11.0,4.3,5.7,42.0,368.5
+Gujarat,Panch Mahals,west,2021,11.0,0.0,-11.1,43.9,452.0
+Uttar Pradesh,Banda,north,2018,11.0,14.3,16.6,47.6,397.5
+Uttar Pradesh,Lalitpur,north,2018,10.6,0.0,12.5,46.8,242.4
+Gujarat,Dohad,west,2021,10.5,12.5,1.0,43.1,592.8
+Punjab,Sangrur,north,2023,10.2,0.0,41.4,45.4,459.9
+Karnataka,Bangalore Rural,south,2022,9.7,8.6,99.3,38.5,429.9
+Maharashtra,Garhchiroli,west,2022,9.4,11.8,24.5,44.0,74.4
+Madhya Pradesh,East Nimar,west,2022,9.3,0.0,60.6,47.0,176.4
+Uttar Pradesh,Rae Bareli,north,2018,9.1,0.0,28.1,47.4,739.5
+Karnataka,Kolar,south,2022,9.0,6.7,152.3,38.2,385.7
+Uttar Pradesh,Sultanpur,north,2018,9.0,0.0,22.9,46.7,862.2
+Uttar Pradesh,Bahraich,north,2016,8.9,0.0,4.8,46.3,808.7
+Uttar Pradesh,Budaun,north,2018,8.6,0.0,39.3,46.9,726.9
+Karnataka,Tumkur,south,2022,8.5,0.0,129.8,38.6,252.6
+Punjab,Amritsar,north,2022,8.4,0.0,35.9,47.5,939.9
+Tamil Nadu,Theni,south,2021,8.1,9.1,18.1,36.5,436.7
+Maharashtra,Nashik,west,2022,8.0,7.7,34.8,42.7,393.3
+Maharashtra,Nanded,west,2022,8.0,2.4,55.1,44.7,317.9
+Maharashtra,Nagpur,west,2023,7.9,0.0,7.4,44.8,469.9
+Uttar Pradesh,Gonda,north,2016,7.9,0.0,8.2,46.6,853.6
+Rajasthan,Kota,west,2021,7.8,0.0,30.1,44.2,355.1
+NCT of Delhi,South,north,2018,7.8,0.0,27.5,46.5,10798.1
+Karnataka,Mandya,south,2022,7.7,2.6,119.5,38.4,365.2
+Punjab,Fatehgarh Sahib,north,2023,7.6,0.0,66.8,45.3,526.9
+Madhya Pradesh,Burhanpur,west,2022,7.3,11.8,57.5,46.1,237.3
+Madhya Pradesh,Hoshangabad,west,2022,7.1,10.5,38.9,45.5,185.3
+Madhya Pradesh,Jhabua,west,2022,7.0,0.0,8.9,46.8,299.0
+Uttar Pradesh,Hardoi,north,2018,6.9,0.0,29.4,46.9,682.8
+Uttar Pradesh,Siddharth Nagar,north,2016,6.8,0.0,4.0,45.8,906.3
+Tamil Nadu,The Nilgiris,south,2022,6.6,0.0,40.9,36.3,288.2
+Madhya Pradesh,Damoh,west,2022,6.5,0.0,6.2,47.1,172.3
+Madhya Pradesh,Narsimhapur,west,2022,6.4,0.0,29.3,47.3,212.8
+Madhya Pradesh,Vidisha,west,2022,6.4,3.4,23.9,46.8,200.0
+Uttar Pradesh,Kaushambi,north,2015,6.1,0.0,-33.4,47.4,790.7
+Haryana,Kurukshetra,north,2023,6.1,0.0,32.2,44.3,616.8
+Maharashtra,Sindhudurg,west,2023,6.1,0.0,1.0,40.2,167.7
+Uttar Pradesh,Mahoba,north,2004,6.0,0.0,-4.7,47.0,305.9
+Uttar Pradesh,Balrampur,north,2016,6.0,0.0,4.0,45.8,648.2
+Gujarat,Vadodara,west,2021,6.0,0.0,-7.8,43.9,554.9
+Uttar Pradesh,Gorakhpur,north,2018,5.9,0.0,5.0,45.9,1324.8
+Uttar Pradesh,Faizabad,north,2014,5.3,0.0,-35.5,46.2,905.1
+Punjab,Tarn Taran,north,2023,5.1,0.0,94.2,46.3,469.6
+Uttar Pradesh,Sant Ravi Das Nagar(bhadohi),north,2018,5.0,0.0,11.6,47.6,1570.4
+Madhya Pradesh,Sidhi,west,2022,5.0,0.0,-8.4,45.8,236.5
+Karnataka,Mysore,south,2022,4.9,10.7,14.2,36.9,475.5
+Telangana,Rangareddy,south,2021,4.9,4.2,17.3,40.6,685.8
+Tamil Nadu,Kancheepuram,south,2021,4.9,3.2,24.3,37.0,865.2
+Uttar Pradesh,Baghpat,north,2009,4.7,0.0,-10.2,46.3,982.7
+Rajasthan,Jhalawar,west,2023,4.7,8.3,-34.7,45.4,225.9
+Maharashtra,Amravati,west,2022,4.7,2.2,40.9,45.5,237.0
+Uttar Pradesh,Varanasi,north,2018,4.6,0.0,0.8,47.5,2378.3
+Uttar Pradesh,Sant Kabir Nagar,north,2015,4.3,0.0,-26.4,45.8,1076.0
+Punjab,Kapurthala,north,2023,4.2,0.0,83.8,44.8,492.3
+Uttar Pradesh,Deoria,north,2018,4.1,0.0,-11.1,44.6,1217.5
+Uttar Pradesh,Kanpur Nagar,north,2016,4.0,0.0,-0.1,47.3,1596.3
+Madhya Pradesh,Dewas,west,2022,3.9,3.7,36.8,46.1,225.0
+Chhattisgarh,Bilaspur,west,2023,3.9,11.9,8.1,42.5,320.1
+Punjab,Hoshiarpur,north,2023,3.8,0.0,83.8,44.8,472.6
+Maharashtra,Gondiya,west,2023,3.8,0.0,5.1,43.6,242.2
+Madhya Pradesh,Guna,west,2022,3.7,0.0,33.1,46.2,197.3
+Uttar Pradesh,Etawah,north,2015,3.6,0.0,-22.6,47.0,682.1
+Uttar Pradesh,Sonbhadra,north,2018,3.6,0.0,1.1,46.5,275.4
+Haryana,Rewari,north,2023,3.5,0.0,-7.5,44.7,605.5
+Madhya Pradesh,Betul,west,2022,3.5,0.0,48.2,45.0,156.9
+Madhya Pradesh,Panna,west,2022,3.4,0.0,-0.8,46.9,143.6
+Andhra Pradesh,Vizianagaram,south,2018,3.4,6.5,7.5,39.9,419.8
+Uttar Pradesh,Ambedkar Nagar,north,2014,3.3,0.0,-20.6,46.0,1034.5
+Punjab,Gurdaspur,north,2023,3.2,0.0,61.8,43.1,637.9
+Uttarakhand,Hardwar,north,2022,3.1,0.0,-1.2,43.6,794.3
+Haryana,Yamunanagar,north,2023,3.0,0.0,19.0,43.5,701.0
+Chhattisgarh,Dakshin Bastar Dantewada,west,2008,2.9,0.0,-2.6,44.4,60.3
+Uttar Pradesh,Azamgarh,north,2016,2.7,0.0,17.9,46.7,1083.1
+Uttar Pradesh,Ballia,north,2015,2.6,0.0,-18.9,47.3,1081.4
+Jammu & Kashmir,Kupwara,north,2016,2.6,0.0,-11.7,25.6,435.2
+Haryana,Panchkula,north,2023,2.6,0.0,40.1,42.8,663.5
+Madhya Pradesh,Tikamgarh,west,2022,2.5,0.0,24.4,47.3,286.3
+Andhra Pradesh,Visakhapatnam,south,2021,2.4,0.0,2.7,39.5,375.9
+Kerala,Thiruvananthapuram,south,2022,2.3,0.0,-24.7,34.0,1515.8
+Uttar Pradesh,Jyotiba Phule Nagar,north,2015,2.2,0.0,-22.5,46.3,812.1
+Karnataka,Uttara Kannada,south,2022,2.2,0.0,15.0,34.4,141.1
+Uttar Pradesh,Chandauli,north,2018,2.1,0.0,1.6,47.1,772.5
+Karnataka,Dakshina Kannada,south,2016,2.0,0.0,-5.6,37.4,455.7
+Uttar Pradesh,Mau,north,2015,2.0,0.0,-18.9,47.3,1304.5
+Maharashtra,Thane,west,2023,2.0,5.6,2.6,43.0,1163.9
+Uttar Pradesh,Jaunpur,north,2018,1.9,0.0,11.6,47.6,1116.8
+Haryana,Karnal,north,2023,1.8,9.4,15.4,44.5,572.1
+Maharashtra,Kolhapur,west,2022,1.8,3.0,16.9,40.8,504.9
+Maharashtra,Mumbai,west,2023,1.6,0.0,8.0,42.8,20707.5
+Madhya Pradesh,Raisen,west,2022,1.6,3.6,31.6,46.4,157.1
+Madhya Pradesh,Katni,west,2022,1.6,0.0,-4.3,46.8,255.9
+Uttar Pradesh,Allahabad,north,2018,1.6,0.0,2.0,47.7,1144.9
+Himachal Pradesh,Kangra,north,2022,1.5,0.0,63.3,38.6,265.3
+Madhya Pradesh,Chhindwara,west,2022,1.5,5.1,42.6,44.3,177.6
+Uttar Pradesh,Kheri,north,2018,1.5,0.0,31.3,46.5,523.2
+Uttar Pradesh,Shahjahanpur,north,2018,1.5,0.0,27.6,47.0,648.1
+Uttar Pradesh,Mirzapur,north,2018,1.4,0.0,5.9,47.2,555.3
+Gujarat,Navsari,west,2021,1.4,5.6,-5.8,43.9,598.7
+Maharashtra,Mumbai Suburban,west,2023,1.3,0.0,8.0,42.8,20701.2
+Uttar Pradesh,Pratapgarh,north,2018,1.3,0.0,11.2,47.3,866.6
+Uttar Pradesh,Basti,north,2015,1.3,0.0,-35.5,46.9,857.5
+Himachal Pradesh,Una,north,2022,1.3,0.0,42.2,44.3,339.5
+Karnataka,Hassan,south,2022,1.2,1.8,23.1,36.8,260.9
+Uttarakhand,Dehradun,north,2022,1.2,0.0,14.3,36.5,554.8
+Chhattisgarh,Surguja,west,2023,1.2,1.3,-15.0,42.7,150.3
+Madhya Pradesh,Ashoknagar,west,2022,1.2,0.0,31.0,46.8,179.2
+Madhya Pradesh,Singrauli,west,2022,1.2,0.0,-1.7,45.4,204.2
+Chhattisgarh,Mahasamund,west,2023,1.1,7.4,24.4,43.1,218.8
+Uttar Pradesh,Bijnor,north,2016,1.1,0.0,-22.3,43.4,854.7
+Karnataka,Chikmagalur,south,2022,1.1,2.8,-17.8,35.0,157.9
+Chhattisgarh,Bastar,west,2023,1.0,0.0,-14.2,40.9,136.7
+Karnataka,Kodagu,south,2022,1.0,0.0,-3.8,36.4,135.0
+Uttar Pradesh,Kushinagar,north,2018,1.0,0.0,-4.3,43.0,1239.0
+Madhya Pradesh,Bhopal,west,2022,0.9,0.0,36.1,46.1,872.4
+Karnataka,Udupi,south,2022,0.9,0.0,10.4,35.0,304.8
+Chhattisgarh,Koriya,west,2023,0.8,2.7,-9.5,42.7,99.5
+Uttar Pradesh,Moradabad,north,2018,0.8,0.0,15.5,46.6,1321.5
+Madhya Pradesh,Jabalpur,west,2022,0.7,0.0,9.2,46.1,483.1
+Uttar Pradesh,Maharajganj,north,2018,0.7,0.0,-4.3,43.0,929.0
+Chhattisgarh,Rajnandgaon,west,2023,0.7,7.7,12.9,43.4,191.2
+Chhattisgarh,Raipur,west,2023,0.6,1.4,24.4,43.1,326.7
+Uttar Pradesh,Meerut,north,2018,0.6,0.0,15.3,46.4,1322.5
+Uttar Pradesh,Pilibhit,north,2015,0.6,0.0,-7.8,46.2,567.0
+Uttarakhand,Nainital,north,2022,0.6,0.0,-32.0,38.5,231.3
+Chhattisgarh,Jashpur,west,2023,0.6,0.0,-16.8,41.3,147.0
+Kerala,Kollam,south,2022,0.5,0.0,-17.6,34.0,1060.1
+Uttar Pradesh,Muzaffarnagar,north,2018,0.5,0.0,5.1,46.3,1025.6
+Uttar Pradesh,Shrawasti,north,2014,0.4,0.0,-24.2,45.9,447.3
+Chhattisgarh,Janjgir-champa,west,2023,0.4,2.9,16.6,43.5,419.6
+Kerala,Wayanad,south,2022,0.4,0.0,5.2,36.4,383.9
+Chhattisgarh,Durg,west,2023,0.4,3.9,25.0,43.3,389.5
+Karnataka,Shimoga,south,2022,0.4,0.0,14.0,36.4,207.8
+Kerala,Alappuzha,south,2022,0.4,0.0,-12.4,32.1,1497.4
+Kerala,Idukki,south,2022,0.3,0.0,11.9,33.8,221.6
+Maharashtra,Ratnagiri,west,2023,0.3,2.2,-7.1,42.4,195.6
+Kerala,Palakkad,south,2022,0.3,0.0,9.9,35.8,626.2
+Kerala,Pathanamthitta,south,2022,0.3,0.0,-6.2,34.5,453.1
+Madhya Pradesh,Sagar,west,2022,0.3,0.0,21.9,46.6,232.4
+Kerala,Kottayam,south,2021,0.2,0.0,-3.3,35.7,893.1
+Chhattisgarh,Kabeerdham,west,2023,0.2,0.0,13.5,42.9,195.3
+Madhya Pradesh,Anuppur,west,2022,0.2,0.0,7.8,43.9,198.6
+Madhya Pradesh,Umaria,west,2022,0.2,0.0,2.7,45.5,140.8
+Madhya Pradesh,Shahdol,west,2022,0.2,0.0,2.7,45.5,187.9
+Madhya Pradesh,Seoni,west,2022,0.2,0.0,22.7,45.0,157.9
+Madhya Pradesh,Mandla,west,2022,0.2,0.0,16.6,44.5,140.1
+Himachal Pradesh,Solan,north,2015,0.1,0.0,-5.9,39.8,297.1
+Himachal Pradesh,Sirmaur,north,2015,0.1,0.0,-14.6,40.7,189.1
+Chhattisgarh,Raigarh,west,2023,0.1,2.0,9.6,43.6,211.3
+Dadara & Nagar Havelli,Dadra & Nagar Haveli,west,2019,0.1,0.0,23.1,45.4,697.2
+Chhattisgarh,Korba,west,2023,0.1,4.5,8.9,42.9,183.4
+Kerala,Kannur,south,2022,0.1,0.0,-3.8,35.4,853.8
+Uttar Pradesh,Bulandshahr,north,2018,0.1,0.0,13.6,46.7,985.4
+Kerala,Kasaragod,south,2022,0.1,0.0,10.1,34.0,666.0
+Madhya Pradesh,Balaghat,west,2022,0.1,0.0,16.9,44.4,184.4
+Kerala,Thrissur,south,2022,0.1,0.0,7.3,36.6,1031.8
+Uttar Pradesh,Rampur,north,2015,0.0,0.0,-2.4,44.9,911.4
+Uttar Pradesh,Saharanpur,north,2015,0.0,0.0,-10.1,45.5,934.6
+Madhya Pradesh,Dindori,west,2022,0.0,0.0,11.9,43.4,123.8
+Gujarat,Valsad,west,2021,0.0,0.0,-10.4,43.5,569.1
+Gujarat,The Dangs,west,2021,0.0,0.0,-8.0,42.2,129.7
+Chhattisgarh,Dhamtari,west,2023,0.0,0.0,8.3,42.3,197.4
+Chhattisgarh,Uttar Bastar Kanker,west,2023,0.0,0.0,4.1,41.4,110.3
+Kerala,Malappuram,south,2022,0.0,0.0,9.9,35.8,1154.0
+Kerala,Kozhikode,south,2022,0.0,0.0,-3.0,33.7,1324.6
+Kerala,Ernakulam,south,2022,0.0,0.0,-3.7,34.8,1362.0

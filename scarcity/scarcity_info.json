@@ -1,0 +1,53 @@
+{
+  "name": "Safe-water scarcity next year",
+  "definition": "scarcity = 25% or more of a district's tested samples above BIS IS 10500 permissible limits",
+  "inputs": [
+    "unsafe_share",
+    "mean_ec",
+    "rain_monsoon_mm",
+    "rain_year_mm",
+    "monsoon_vs_normal_pct",
+    "temp_mean",
+    "temp_max_premonsoon",
+    "density"
+  ],
+  "test": "trained on years before 2015, tested on 2015 onwards",
+  "results": [
+    {
+      "region": "north",
+      "train rows": 727,
+      "test rows": 184,
+      "scarcity in test (%)": 39.7,
+      "model accuracy": 0.832,
+      "model recall": 0.959,
+      "model AUC": 0.942,
+      "AUC without weather": 0.916,
+      "simple rule accuracy": 0.832,
+      "simple rule recall": 0.781
+    },
+    {
+      "region": "south",
+      "train rows": 453,
+      "test rows": 213,
+      "scarcity in test (%)": 31.0,
+      "model accuracy": 0.784,
+      "model recall": 0.697,
+      "model AUC": 0.867,
+      "AUC without weather": 0.875,
+      "simple rule accuracy": 0.793,
+      "simple rule recall": 0.606
+    },
+    {
+      "region": "west",
+      "train rows": 1590,
+      "test rows": 580,
+      "scarcity in test (%)": 16.9,
+      "model accuracy": 0.852,
+      "model recall": 0.755,
+      "model AUC": 0.932,
+      "AUC without weather": 0.916,
+      "simple rule accuracy": 0.872,
+      "simple rule recall": 0.673
+    }
+  ]
+}

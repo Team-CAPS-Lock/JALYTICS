@@ -1,6 +1,6 @@
 # Jalytics: Drinking Water Quality Dashboard
 
-**Live:** https://jalytics.teentechindia.com · **App context:** [CONTEXT.md](CONTEXT.md)
+**Live:** https://jalytics.teentechindia.com · **Project context:** [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) (dashboard, ML, API, scarcity model)
 
 ![Jalytics technical architecture](docs/architecture.svg)
 

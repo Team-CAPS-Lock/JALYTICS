@@ -48,9 +48,18 @@ LIMITS = {
 PARAMS = list(LIMITS)
 MAX_UPLOAD = 10_000
 
-# Two Random Forests with the same 4 inputs and classes (Good / Moderate / Poor).
-# Each sample is scored by the model of its region: southmodel.pkl for these states, model.pkl for the rest.
+# Three regional Random Forests with the same 4 inputs and classes (Good / Moderate / Poor).
+# Each sample is scored by the model of its region (see region()).
 SOUTH = {"andhra pradesh", "telangana", "karnataka", "kerala", "tamil nadu", "puducherry"}
+WEST = {"gujarat", "maharashtra", "rajasthan", "dadara & nagar havelli", "goa", "daman & diu",
+        "madhya pradesh", "chhattisgarh"}   # West + Central India
+
+
+def region(state) -> str:
+    s = str(state).strip().casefold()
+    return "south" if s in SOUTH else "west" if s in WEST else "north"
+
+
 MODELS = {
     "north": (joblib.load("model.pkl"), json.load(open("model_info.json"))),  # offline training
     "south": (joblib.load("static/southmodel.pkl"), {                          # original, from the notebook
@@ -58,6 +67,12 @@ MODELS = {
         "trained_on": "CGWB groundwater, South India: AP, Karnataka, Kerala, TN, Telangana (26,325 rows)",
         "test_accuracy": 0.879, "macro_f1": 0.867, "poor_recall": 0.904,
         "method": "notebook TheFinalOne.ipynb: Random Forest, 3 classes (BIS acceptable / permissible)"}),
+    "west": (joblib.load("westmodel.pkl"), {                                    # West_Central_India_Random_Forest.ipynb
+        "inputs": MODEL_INPUTS, "classes": ["Good", "Moderate", "Poor"],
+        "trained_on": "CGWB groundwater, West + Central India: Gujarat, Maharashtra, Rajasthan, DNH, MP, "
+                      "Chhattisgarh (58,282 rows, 7,355 wells)",
+        "test_accuracy": 0.897, "macro_f1": 0.89, "poor_recall": 0.92,
+        "method": "notebook West_Central_India_Random_Forest.ipynb: Random Forest, 3 classes (BIS acceptable / permissible)"}),
 }
 anomaly = joblib.load("anomaly.pkl")   # Isolation Forest: -1 = unusual sample
 # Team model (Priyanshu, api/model.pkl): chloride class from 9 readings, Logistic Regression, North India notebook.
@@ -69,6 +84,23 @@ CHLORIDE_INFO = {"name": "Chloride class (team model)", "inputs": CHLORIDE_INPUT
                  "trained_on": "CGWB groundwater, North India (notebook North_India_Groundwater…)",
                  "test_accuracy": 0.940, "macro_f1": 0.873, "poor_recall": 0.92,
                  "method": "Logistic Regression; label = chloride ≤250 / ≤1000 / >1000 mg/L"}
+# Scarcity model (Scarcity_Model.ipynb): chance that a district faces safe-water scarcity next year.
+# The notebook saves one prediction per district; the server only reads them.
+scarcity = pd.read_csv("scarcity/scarcity_predictions.csv")
+SCARCITY_INFO = json.load(open("scarcity/scarcity_info.json"))
+SCARCITY_RISK = {(str(s).casefold(), str(d).casefold()): r
+                 for s, d, r in zip(scarcity["state"], scarcity["district"], scarcity["risk_pct"])}
+
+
+def scarcity_risk(level, g):
+    """District: its own risk. State: average of its districts. Mandal: none (the model works per district)."""
+    if level == "mandal":
+        return None
+    pairs = set(zip(g["state"].astype(str).str.casefold(), g["district"].astype(str).str.strip().str.casefold()))
+    risks = [SCARCITY_RISK[p] for p in pairs if p in SCARCITY_RISK]
+    return round(sum(risks) / len(risks), 1) if risks else None
+
+
 official = pd.read_csv("samples.csv")  # readings + state, district, mandal columns
 MEDIANS = official[MODEL_INPUTS].median()  # fills missing readings before scoring
 
@@ -130,8 +162,14 @@ def exceed_pct(values: pd.Series, limit: dict):
 
 @app.get("/api/model")
 def about_model():
-    names = {"north": "Rest of India", "south": "South India"}
-    return {**{k: {"name": names[k], **info} for k, (_, info) in MODELS.items()}, "chloride": CHLORIDE_INFO}
+    names = {"north": "North India", "south": "South India", "west": "West + Central India"}
+    scores = "; ".join(f'{r["region"]}: accuracy {r["model accuracy"]}, recall {r["model recall"]}, AUC {r["model AUC"]}'
+                       for r in SCARCITY_INFO["results"])
+    scarcity_info = {"name": SCARCITY_INFO["name"], "method": "Random Forest per region; " + SCARCITY_INFO["definition"],
+                     "trained_on": "CGWB samples + NASA POWER weather + Census 2011 population, per district and year",
+                     "summary": f'{SCARCITY_INFO["test"]}. {scores}', "details": SCARCITY_INFO}
+    return {**{k: {"name": names[k], **info} for k, (_, info) in MODELS.items()}, "chloride": CHLORIDE_INFO,
+            "scarcity": scarcity_info}
 
 
 def chloride_class(g: pd.DataFrame) -> np.ndarray:
@@ -143,8 +181,9 @@ def chloride_class(g: pd.DataFrame) -> np.ndarray:
 def predict(x: pd.DataFrame, states: pd.Series) -> np.ndarray:
     """Good / Moderate / Poor per sample, using the model of each sample's region."""
     out = np.empty(len(x), dtype=object)
-    south = states.astype(str).str.strip().str.casefold().isin(SOUTH).to_numpy()
-    for name, rows in (("south", south), ("north", ~south)):
+    regions = states.map(region).to_numpy()
+    for name in MODELS:
+        rows = regions == name
         if rows.any():
             rf = MODELS[name][0]  # each model expects the column names it was trained with
             out[rows] = rf.predict(x[rows].set_axis(rf.feature_names_in_, axis=1))
@@ -198,6 +237,7 @@ async def stream(level: Literal["state", "district", "mandal"],
                 "anomalies": int(unusual.sum()),
                 "safe_pct": round(100 - share["Poor"], 1),  # within permissible limits
                 "chloride_above_pct": round(float((chloride_class(g) == "Above Permissible").mean()) * 100, 1),
+                "scarcity_risk": scarcity_risk(level, g),
                 "ph": num(g["ph"].mean(), 3),
                 "tds": None if tds is None else int(tds),
                 "conductivity": None if cond is None else int(cond),

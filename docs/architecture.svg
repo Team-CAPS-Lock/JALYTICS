@@ -31,19 +31,25 @@
   <!-- DATA -->
   <rect x="40" y="100" width="220" height="104" rx="8" class="box"/>
   <text x="56" y="126" class="title">CGWB groundwater</text>
-  <text x="56" y="150" class="code">north_india_…quality.csv</text>
-  <text x="56" y="170" class="code">south_india_clean.csv</text>
-  <text x="56" y="190" class="text">71k samples · 13 states</text>
+  <text x="56" y="150" class="text">North · South · West · Central</text>
+  <text x="56" y="170" class="code">*.csv per region / state</text>
+  <text x="56" y="190" class="text">141k samples · 19 states</text>
 
-  <rect x="40" y="244" width="220" height="76" rx="8" class="box"/>
-  <text x="56" y="270" class="title">Map boundaries</text>
-  <text x="56" y="294" class="code">geo/*.geojson</text>
-  <text x="56" y="311" class="text" font-size="12">states · districts · mandals</text>
+  <rect x="40" y="226" width="220" height="70" rx="8" class="box"/>
+  <text x="56" y="252" class="title">Map boundaries</text>
+  <text x="56" y="274" class="code">geo/*.geojson</text>
+  <text x="56" y="289" class="text" font-size="12">states · districts · mandals</text>
 
-  <rect x="40" y="420" width="220" height="76" rx="8" class="box"/>
-  <text x="56" y="446" class="title">Notebook</text>
-  <text x="56" y="470" class="code">TheFinalOne.ipynb</text>
-  <text x="56" y="487" class="text" font-size="12">South India model</text>
+  <rect x="40" y="316" width="220" height="70" rx="8" class="box"/>
+  <text x="56" y="342" class="title">Weather + population</text>
+  <text x="56" y="362" class="text" font-size="12">NASA POWER rain &amp; temperature</text>
+  <text x="56" y="378" class="text" font-size="12">Census 2011 · offline scarcity preparation</text>
+
+  <rect x="40" y="406" width="220" height="104" rx="8" class="box"/>
+  <text x="56" y="432" class="title">Notebooks</text>
+  <text x="56" y="454" class="code" font-size="12">TheFinalOne.ipynb</text>
+  <text x="56" y="474" class="code" font-size="12">West_Central_India_RF.ipynb</text>
+  <text x="56" y="494" class="code" font-size="12">Scarcity_Model.ipynb</text>
 
   <!-- BUILD -->
   <rect x="320" y="100" width="230" height="72" rx="8" class="box"/>
@@ -52,18 +58,21 @@
 
   <rect x="320" y="204" width="230" height="56" rx="8" class="box"/>
   <text x="336" y="228" class="code" font-size="14" font-weight="600" fill="#0f172a">samples.csv</text>
-  <text x="336" y="248" class="text" font-size="12">70,952 rows · read-only</text>
+  <text x="336" y="248" class="text" font-size="12">141,104 rows · read-only</text>
 
   <rect x="320" y="300" width="230" height="72" rx="8" class="box"/>
   <text x="336" y="328" class="code" font-size="14" font-weight="600" fill="#0f172a">offline training</text>
   <text x="336" y="352" class="text">Random Forest · Isolation Forest</text>
 
-  <rect x="320" y="404" width="230" height="132" rx="8" class="box"/>
+  <rect x="320" y="404" width="230" height="196" rx="8" class="box"/>
   <text x="336" y="430" class="title">Models</text>
-  <text x="336" y="454" class="code">model.pkl</text><text x="534" y="454" class="label" text-anchor="end">rest of India</text>
+  <text x="336" y="454" class="code">model.pkl</text><text x="534" y="454" class="label" text-anchor="end">North India</text>
   <text x="336" y="476" class="code">southmodel.pkl</text><text x="534" y="476" class="label" text-anchor="end">South India</text>
-  <text x="336" y="498" class="code">anomaly.pkl</text><text x="534" y="498" class="label" text-anchor="end">unusual samples</text>
-  <text x="336" y="520" class="code">api/model.pkl</text><text x="534" y="520" class="label" text-anchor="end">chloride (team)</text>
+  <text x="336" y="498" class="code">westmodel.pkl</text><text x="534" y="498" class="label" text-anchor="end">West + Central</text>
+  <text x="336" y="520" class="code">anomaly.pkl</text><text x="534" y="520" class="label" text-anchor="end">unusual samples</text>
+  <text x="336" y="542" class="code">api/model.pkl</text><text x="534" y="542" class="label" text-anchor="end">chloride (team)</text>
+  <text x="336" y="564" class="code">scarcity_*.pkl</text><text x="534" y="564" class="label" text-anchor="end">scarcity × 3</text>
+  <text x="336" y="586" class="label">quality models: Good / Moderate / Poor</text>
 
   <!-- SERVER -->
   <rect x="610" y="100" width="320" height="386" rx="10" class="main"/>
@@ -73,8 +82,8 @@
   <line x1="630" y1="148" x2="910" y2="148" stroke="#e2e8f0"/>
   <text x="630" y="172" class="head">SCORING</text>
   <text x="630" y="196" class="text">Each sample → Good / Moderate / Poor</text>
-  <text x="630" y="216" class="text">Model chosen by state (South vs rest)</text>
-  <text x="630" y="236" class="text">Chloride class (team model) · 12 BIS limits</text>
+  <text x="630" y="216" class="text">Model chosen by region (N / S / W)</text>
+  <text x="630" y="236" class="text">Scarcity risk · chloride · 12 BIS limits</text>
 
   <line x1="630" y1="254" x2="910" y2="254" stroke="#e2e8f0"/>
   <text x="630" y="278" class="head">ENDPOINTS</text>
@@ -85,7 +94,7 @@
   <text x="630" y="390" class="code">POST /api/samples</text>
   <text x="630" y="412" class="code">GET  /geo/*  ·  /  (static)</text>
   <line x1="630" y1="430" x2="910" y2="430" stroke="#e2e8f0"/>
-  <text x="630" y="456" class="text" font-size="12">uvicorn main:app · one file, ~190 lines</text>
+  <text x="630" y="456" class="text" font-size="12">uvicorn main:app · one file, ~250 lines</text>
 
   <rect x="610" y="530" width="320" height="64" rx="8" class="box"/>
   <text x="630" y="556" font-size="15" font-weight="600" fill="#0f172a">MySQL</text><text x="690" y="556" class="code" font-size="12.5">jalytics.samples</text>
@@ -99,7 +108,7 @@
   <g class="text" font-size="12.5">
     <text x="1006" y="190">Leaflet map of India</text>
     <text x="1006" y="212">State → district → mandal</text>
-    <text x="1006" y="234">Metric &amp; year filters</text>
+    <text x="1006" y="234">Quality &amp; scarcity views</text>
     <text x="1006" y="256">KPIs &amp; parameter summary</text>
     <text x="1006" y="278">CSV export · print</text>
     <text x="1006" y="300">Add test results</text>
@@ -112,13 +121,14 @@
   <path d="M435 260 V296" class="line" marker-end="url(#arrow)"/>
   <path d="M435 372 V400" class="line" marker-end="url(#arrow)"/>
   <path d="M260 458 H316" class="line" marker-end="url(#arrow)"/>
+  <path d="M150 386 V402" class="line" marker-end="url(#arrow)"/>
 
   <path d="M550 232 H606" class="line" marker-end="url(#arrow)"/>
   <text x="578" y="224" class="label" text-anchor="middle">read</text>
   <path d="M550 460 H606" class="line" marker-end="url(#arrow)"/>
   <text x="578" y="452" class="label" text-anchor="middle">load</text>
 
-  <path d="M260 282 H290 V280 H606" class="line" marker-end="url(#arrow)" stroke-dasharray="4 4"/>
+  <path d="M260 262 H290 V280 H606" class="line" marker-end="url(#arrow)" stroke-dasharray="4 4"/>
   <text x="578" y="274" class="label" text-anchor="middle">/geo</text>
 
   <path d="M770 490 V526" class="line" marker-start="url(#arrow)" marker-end="url(#arrow)"/>

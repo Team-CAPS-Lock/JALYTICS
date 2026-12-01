@@ -1,242 +1,458 @@
-const LEVELS = ['state', 'district', 'mandal'];
-const FEATURES = ['ph', 'Conductivity', 'Sodium', 'Bicarbonate', 'Hardness', 'Solids', 'Sulfate', 'Chloride']; // keep in sync with main.py
+// Jalytics dashboard.
+// Draws the map, streams results for each region from the API, and fills the side panel.
 
-// Boundary files in /geo and the property names holding each region's name and its parent's name.
+// ---------- Settings ----------
+
+const LEVELS = ['state', 'district', 'mandal'];
+
+// Readings a person can enter for an independent sample (same list as FEATURES in main.py)
+const FEATURES = ['ph', 'Conductivity', 'Sodium', 'Bicarbonate', 'Hardness', 'Solids', 'Sulfate', 'Chloride'];
+
+// For each level: the boundary file, the property holding the region's name, and the one holding its parent's name
 const GEO = {
   state:    { url: '/geo/states.geojson',    name: 'ST_NM' },
   district: { url: '/geo/districts.geojson', name: 'DISTRICT', parent: 'ST_NM' },
   mandal:   { url: '/geo/mandals.geojson',   name: 'MANDAL',   parent: 'DISTRICT' },
 };
 
-const $ = id => document.getElementById(id);
-const norm = s => String(s ?? '').trim().toLowerCase();
-const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-const color = p => p == null ? '#cfd8dc' : p >= 80 ? '#1a9850' : p >= 60 ? '#a6d96a' : p >= 40 ? '#fdae61' : '#d73027';
-const pct = v => v == null ? '–' : v + '%';
+const GREY = '#cfd8dc';   // colour for "no data"
 
-let limits = {};        // BIS limits from /api/limits (stays empty if the API lacks it)
-let metric = 'safe';    // 'safe', 'poor' or a parameter key such as 'Fluoride'
-const exceed = (d, p) => d.exceed?.[p] ?? null;
-// Value shown for the current metric, and its colour (exceedance and poor: 0% = green, 33%+ = red)
-const val = d => metric === 'safe' ? d.safe_pct : metric === 'poor' ? d.poor_pct
-  : metric === 'chloride' ? d.chloride_above_pct : exceed(d, metric);
-const paint = d => metric === 'safe' ? color(d.safe_pct) : color(val(d) == null ? null : 100 - 3 * val(d));
-const worst = d => Object.keys(limits).map(p => [p, exceed(d, p)]).filter(x => x[1] > 0)
-  .sort((a, b) => b[1] - a[1]).slice(0, 3);
-const tip = d => `<b>${esc(d.name)}</b><br>Within limits (model): ${pct(d.safe_pct)}
-  <br>Good ${d.good_pct}% · Moderate ${d.moderate_pct}% · Poor ${d.poor_pct}%
-  ${d.chloride_above_pct != null ? `<br>Chloride above permissible (team model): ${d.chloride_above_pct}%` : ''}
-  ${d.anomalies ? `<br>Unusual samples: ${d.anomalies}` : ''}
-  <br>Samples: ${d.samples}${d.independent ? ` (${d.independent} independent)` : ''}
-  <br>pH ${d.ph ?? '–'} · TDS ${d.tds ?? '–'} mg/L · EC ${d.conductivity ?? '–'} µS/cm
-  ${worst(d).map(([p, v]) => `<br>${limits[p].label}: ${v}% exceed`).join('')}`;
+// ---------- What the page remembers ----------
 
 const map = L.map('map', { zoomSnap: 0.25 });
-const geoCache = {};
-let path = [];          // drill-down trail: [{level, name}]
-let independent = false;
-let selected = null;    // mandal chosen for independent samples
-let layer, source, stats, shapes, tiles;
+const geoFiles = {};       // boundary files already downloaded
+let path = [];             // regions opened so far, e.g. [{ level: 'state', name: 'Punjab' }]
+let stats = {};            // results per region (key = lowercase name)
+let shapes = {};           // map shape per region (key = lowercase name)
+let limits = {};           // BIS limits from /api/limits
+let metric = 'safe';       // what the map is coloured by
+let selectedMandal = null; // where new independent samples go
+let layer = null;          // boundaries currently on the map
+let source = null;         // current stream from the API
+let streetMap = null;      // OpenStreetMap background (optional)
 
+// ---------- Small helpers ----------
+
+function byId(id) {
+  return document.getElementById(id);
+}
+
+function key(name) {
+  return String(name || '').trim().toLowerCase();
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+}
+
+function percent(value) {
+  return value == null ? '–' : value + '%';
+}
+
+function number(value) {
+  return value.toLocaleString('en-IN');
+}
+
+// Green to red for a score from 0 to 100, where higher is better
+function colorFor(score) {
+  if (score == null) return GREY;
+  if (score >= 80) return '#1a9850';
+  if (score >= 60) return '#a6d96a';
+  if (score >= 40) return '#fdae61';
+  return '#d73027';
+}
+
+// The number shown for a region with the chosen metric
+function valueOf(region) {
+  if (metric === 'safe') return region.safe_pct;
+  if (metric === 'poor') return region.poor_pct;
+  if (metric === 'chloride') return region.chloride_above_pct;
+  if (metric === 'scarcity') return region.scarcity_risk;
+  return region.exceed[metric];          // % of samples above this BIS limit
+}
+
+// "Within limits" is good when high. Scarcity risk is a chance from 0 to 100%: bad when high.
+// Every other metric is a share of bad samples: 0% is green, and the colour steps down at 7%, 13% and 20%.
+function regionColor(region) {
+  const value = valueOf(region);
+  if (value == null) return GREY;
+  if (metric === 'safe') return colorFor(value);
+  if (metric === 'scarcity') return colorFor(100 - value);
+  return colorFor(100 - 3 * value);
+}
+
+function metricName() {
+  if (metric === 'safe') return 'Safe';
+  if (metric === 'poor') return 'Poor';
+  if (metric === 'chloride') return 'Chloride';
+  if (metric === 'scarcity') return 'Risk';
+  return limits[metric].label;
+}
+
+// Text shown when hovering over a region
+function tooltip(region) {
+  let html = `<b>${escapeHtml(region.name)}</b>`;
+  html += `<br>Within limits (model): ${percent(region.safe_pct)}`;
+  html += `<br>Good ${region.good_pct}% · Moderate ${region.moderate_pct}% · Poor ${region.poor_pct}%`;
+  html += `<br>Chloride above permissible (team model): ${percent(region.chloride_above_pct)}`;
+  if (region.scarcity_risk != null) html += `<br>Scarcity risk next year: ${region.scarcity_risk}%`;
+  if (region.anomalies > 0) html += `<br>Unusual samples: ${region.anomalies}`;
+  html += `<br>Samples: ${region.samples}`;
+  if (region.independent > 0) html += ` (${region.independent} independent)`;
+  html += `<br>pH ${region.ph ?? '–'} · TDS ${region.tds ?? '–'} mg/L · EC ${region.conductivity ?? '–'} µS/cm`;
+
+  // The three BIS limits this region breaks most often
+  const broken = Object.keys(limits)
+    .filter(p => region.exceed[p] > 0)
+    .sort((a, b) => region.exceed[b] - region.exceed[a])
+    .slice(0, 3);
+  for (const p of broken) html += `<br>${limits[p].label}: ${region.exceed[p]}% exceed`;
+  return html;
+}
+
+// ---------- Map ----------
+
+async function loadGeo(level) {
+  if (!geoFiles[level]) {
+    const response = await fetch(GEO[level].url);
+    geoFiles[level] = await response.json();
+  }
+  return geoFiles[level];
+}
+
+// Draw the current level and stream its results
 async function show() {
-  const level = LEVELS[path.length], cfg = GEO[level], parent = path.at(-1);
-  source?.close();
-  stats = {}; shapes = {};
+  const level = LEVELS[path.length];
+  const cfg = GEO[level];
+  const parent = path[path.length - 1];
+  if (source) source.close();
+  stats = {};
+  shapes = {};
 
-  // Draw boundaries for this level (only children of the selected parent)
-  const geo = await (geoCache[level] ??= fetch(cfg.url).then(r => r.json()));
-  const features = parent
-    ? geo.features.filter(f => norm(f.properties[cfg.parent]) === norm(parent.name))
-    : geo.features;
-  layer?.remove();
+  // Only show the children of the region that was opened
+  const geo = await loadGeo(level);
+  let features = geo.features;
+  if (parent) features = features.filter(f => key(f.properties[cfg.parent]) === key(parent.name));
+
+  if (layer) layer.remove();
   layer = L.geoJSON(features, {
-    style: { color: '#fff', weight: 1, fillColor: color(), fillOpacity: 0.85 },
-    onEachFeature: (f, l) => {
-      const name = f.properties[cfg.name];
-      shapes[norm(name)] = l;
-      l.bindTooltip(esc(name), { sticky: true });
-      l.on('click', () => level === 'mandal' ? select(name) : drill(name));
+    style: { color: '#fff', weight: 1, fillColor: GREY, fillOpacity: 0.85 },
+    onEachFeature: (feature, shape) => {
+      const name = feature.properties[cfg.name];
+      shapes[key(name)] = shape;
+      shape.bindTooltip(escapeHtml(name), { sticky: true });
+      shape.on('click', () => openRegion(name));
     },
   }).addTo(map);
-  if (features.length) map.fitBounds(layer.getBounds());
+  if (features.length > 0) map.fitBounds(layer.getBounds());
   render();
+  startStream(level);
+}
 
-  // Stream model results from FastAPI and colour each region as it arrives
-  const query = new URLSearchParams([...path.map(p => [p.level, p.name]), ['independent', independent]]);
-  if ($('year').value) query.set('year', $('year').value);  source = new EventSource(`/api/stream/${level}?${query}`);
-  $('status').textContent = 'Streaming model results…';
-  source.onmessage = e => {
-    const d = JSON.parse(e.data);
-    stats[norm(d.name)] = d;
-    shapes[norm(d.name)]?.setStyle({ fillColor: paint(d) }).setTooltipContent(tip(d));
+// Results arrive one region at a time (Server-Sent Events); colour each region as it comes in
+function startStream(level) {
+  const query = new URLSearchParams();
+  for (const p of path) query.set(p.level, p.name);
+  query.set('independent', byId('independent').checked);
+  if (byId('year').value) query.set('year', byId('year').value);
+
+  source = new EventSource(`/api/stream/${level}?${query}`);
+  byId('status').textContent = 'Streaming model results…';
+
+  source.onmessage = event => {
+    const region = JSON.parse(event.data);
+    stats[key(region.name)] = region;
+    const shape = shapes[key(region.name)];
+    if (shape) shape.setStyle({ fillColor: regionColor(region) }).setTooltipContent(tooltip(region));
     render();
   };
   source.addEventListener('done', () => {
     source.close();
-    $('status').textContent = `${independent ? 'Official + independent' : 'Official data only'} · updated ${new Date().toLocaleTimeString('en-IN')}`;
+    const data = byId('independent').checked ? 'Official + independent' : 'Official data only';
+    byId('status').textContent = `${data} · updated ${new Date().toLocaleTimeString('en-IN')}`;
   });
-  source.onerror = () => { source.close(); $('status').textContent = 'Connection lost'; };
+  source.onerror = () => {
+    source.close();
+    byId('status').textContent = 'Connection lost';
+  };
 }
 
-function drill(name) {
-  path.push({ level: LEVELS[path.length], name });
-  show();
+// Clicking a state or district opens it; clicking a mandal selects it for new samples
+function openRegion(name) {
+  if (path.length < 2) {
+    path.push({ level: LEVELS[path.length], name });
+    show();
+  } else {
+    selectedMandal = { state: path[0].name, district: path[1].name, mandal: name };
+    byId('sel').textContent = `Adding to: ${name}, ${path[1].name}, ${path[0].name}`;
+    byId('sel').className = 'on';
+  }
 }
 
-function select(mandal) {
-  selected = { state: path[0].name, district: path[1].name, mandal };
-  $('sel').textContent = `Adding to: ${mandal}, ${selected.district}, ${selected.state}`;
-  $('sel').className = 'on';
+function recolor() {
+  for (const region of Object.values(stats)) {
+    const shape = shapes[key(region.name)];
+    if (shape) shape.setStyle({ fillColor: regionColor(region) });
+  }
+}
+
+// ---------- Side panel ----------
+
+// Regions sorted worst first; regions with no value go last
+function sortedRegions() {
+  const regions = Object.values(stats);
+  regions.sort((a, b) => {
+    const x = valueOf(a);
+    const y = valueOf(b);
+    if (x == null) return 1;
+    if (y == null) return -1;
+    return metric === 'safe' ? x - y : y - x;
+  });
+  return regions;
 }
 
 function render() {
-  // Worst first for the current metric, nulls last (safe: low is bad; exceedance: high is bad)
-  const sign = metric === 'safe' ? 1 : -1;
-  const rows = Object.values(stats).sort((a, b) => (val(a) == null) - (val(b) == null) || sign * (val(a) - val(b)));
-  const total = rows.reduce((s, r) => s + r.samples, 0);
-  const safe = rows.reduce((s, r) => s + (r.safe_pct ?? 0) * r.samples, 0);
-  const share = k => total ? (rows.reduce((s, r) => s + r[k] * r.samples, 0) / total).toFixed(1) : '–';
-  const q = $('search').value.toLowerCase();
-
-  $('crumbs').innerHTML = ['India', ...path.map(p => p.name)]
-    .map((n, i) => `<a data-i="${i}">${esc(n)}</a>`).join(' › ');
-  $('k-regions').textContent = rows.length;
-  $('k-samples').textContent = total.toLocaleString('en-IN');
-  $('k-safe').textContent = total ? (safe / total).toFixed(1) + '%' : '–';
-  $('k-split').textContent = `Good ${share('good_pct')}% · Moderate ${share('moderate_pct')}% · Poor ${share('poor_pct')}%`;
-  $('k-unusual').textContent = rows.reduce((s, r) => s + r.anomalies, 0).toLocaleString('en-IN');
-  $('th-level').textContent = LEVELS[path.length];
-  $('th-metric').textContent = metric === 'safe' ? 'Safe' : metric === 'poor' ? 'Poor' : metric === 'chloride' ? 'Chloride' : limits[metric].label;
-  $('legend').innerHTML = (metric === 'safe' ? ['≥ 80%', '60–80%', '40–60%', '< 40%'] : ['< 7%', '7–13%', '13–20%', '> 20%'])
-    .map((t, i) => `<span><i style="background:${color([90, 70, 50, 10][i])}"></i>${t}</span>`).join('')
-    + '<span><i style="background:#cfd8dc"></i>No data</span>';
-  $('rows').innerHTML = rows.filter(r => r.name.toLowerCase().includes(q)).map(r => `<tr data-name="${esc(r.name)}">
-    <td><i style="background:${paint(r)}"></i>${esc(r.name)}</td>
-    <td>${pct(val(r))}</td><td>${r.samples.toLocaleString('en-IN')}</td></tr>`).join('');
-
-  // Parameter summary: sample-weighted over all rows, using each row's tested counts
-  const agg = Object.entries(limits).map(([p, l]) => {
-    let n = 0, m = 0, e = 0;
-    rows.forEach(r => {
-      const t = r.tested?.[p];
-      if (t && r.mean?.[p] != null) { n += t; m += r.mean[p] * t; e += (exceed(r, p) ?? 0) * t; }
-    });
-    return { l, range: l.min != null ? `${l.min}–${l.max}` : `≤ ${l.max}`,
-      mean: n ? +(m / n).toPrecision(3) : null, ex: n ? +(e / n).toFixed(1) : null };
-  });
-  $('params').innerHTML = agg.map(a =>
-    `<tr><td>${a.l.label}</td><td>${a.range} ${a.l.unit}</td><td>${a.mean ?? '–'}</td><td>${pct(a.ex)}</td></tr>`).join('');
-  const w = agg.filter(a => a.ex != null).sort((a, b) => b.ex - a.ex)[0];
-  $('k-worst').textContent = w ? `${w.l.label} ${w.ex}%` : '–';
+  const regions = sortedRegions();
+  renderCrumbs();
+  renderKpis(regions);
+  renderLegend();
+  renderTable(regions);
+  renderParameters(regions);
 }
 
-// ---- Controls: metric, year, basemap, search, CSV, print ----
-$('metric').onchange = e => {   // recolour from stats already received, no re-streaming
-  metric = e.target.value;
-  Object.values(stats).forEach(d => shapes[norm(d.name)]?.setStyle({ fillColor: paint(d) }));
+function renderCrumbs() {
+  const names = ['India'].concat(path.map(p => p.name));
+  byId('crumbs').innerHTML = names.map((n, i) => `<a data-i="${i}">${escapeHtml(n)}</a>`).join(' › ');
+}
+
+function renderKpis(regions) {
+  let samples = 0, safe = 0, good = 0, moderate = 0, poor = 0, unusual = 0;
+  for (const r of regions) {
+    samples += r.samples;
+    safe += r.safe_pct * r.samples;
+    good += r.good_pct * r.samples;
+    moderate += r.moderate_pct * r.samples;
+    poor += r.poor_pct * r.samples;
+    unusual += r.anomalies;
+  }
+  const share = total => samples ? (total / samples).toFixed(1) : '–';
+
+  byId('k-regions').textContent = regions.length;
+  byId('k-samples').textContent = number(samples);
+  byId('k-safe').textContent = samples ? share(safe) + '%' : '–';
+  byId('k-split').textContent = `Good ${share(good)}% · Moderate ${share(moderate)}% · Poor ${share(poor)}%`;
+  byId('k-unusual').textContent = number(unusual);
+}
+
+function renderLegend() {
+  let labels = ['< 7%', '7–13%', '13–20%', '> 20%'];
+  if (metric === 'safe') labels = ['≥ 80%', '60–80%', '40–60%', '< 40%'];
+  if (metric === 'scarcity') labels = ['< 20%', '20–40%', '40–60%', '≥ 60%'];
+  const colors = ['#1a9850', '#a6d96a', '#fdae61', '#d73027'];
+  let html = '';
+  labels.forEach((label, i) => { html += `<span><i style="background:${colors[i]}"></i>${label}</span>`; });
+  html += `<span><i style="background:${GREY}"></i>No data</span>`;
+  byId('legend').innerHTML = html;
+}
+
+function renderTable(regions) {
+  const search = byId('search').value.toLowerCase();
+  byId('th-level').textContent = LEVELS[path.length];
+  byId('th-metric').textContent = metricName();
+  byId('rows').innerHTML = regions
+    .filter(r => r.name.toLowerCase().includes(search))
+    .map(r => `<tr data-name="${escapeHtml(r.name)}">
+      <td><i style="background:${regionColor(r)}"></i>${escapeHtml(r.name)}</td>
+      <td>${percent(valueOf(r))}</td><td>${number(r.samples)}</td></tr>`)
+    .join('');
+}
+
+// Mean reading and % above the BIS limit for each parameter, over everything on the map
+function renderParameters(regions) {
+  let rows = '';
+  let worst = null;
+  for (const [p, limit] of Object.entries(limits)) {
+    let tested = 0, sum = 0, over = 0;
+    for (const r of regions) {
+      const n = r.tested[p];
+      if (n > 0) {
+        tested += n;
+        sum += r.mean[p] * n;
+        over += r.exceed[p] * n;
+      }
+    }
+    const mean = tested ? Number((sum / tested).toPrecision(3)) : '–';
+    const exceed = tested ? Number((over / tested).toFixed(1)) : null;
+    const range = limit.min != null ? `${limit.min}–${limit.max}` : `≤ ${limit.max}`;
+    rows += `<tr><td>${limit.label}</td><td>${range} ${limit.unit}</td><td>${mean}</td><td>${percent(exceed)}</td></tr>`;
+    if (exceed != null && (!worst || exceed > worst.exceed)) worst = { label: limit.label, exceed };
+  }
+  byId('params').innerHTML = rows;
+  byId('k-worst').textContent = worst ? `${worst.label} ${worst.exceed}%` : '–';
+}
+
+// ---------- Controls ----------
+
+byId('metric').onchange = () => {
+  metric = byId('metric').value;
+  recolor();          // no need to fetch again
   render();
 };
-$('year').onchange = show;
-$('search').oninput = render;
-$('print').onclick = () => window.print();
-$('basemap').onchange = e => {
-  tiles ??= L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' });
-  e.target.checked ? tiles.addTo(map) : tiles.remove();
-};
-$('download').onclick = () => {
-  const keys = Object.keys(limits);
-  const lines = [['region', 'safe_pct', 'good_pct', 'moderate_pct', 'poor_pct', 'chloride_above_pct', 'anomalies', 'samples', ...keys.map(p => `${p}_exceed_pct`)],
-    ...Object.values(stats).map(d => [`"${d.name}"`, d.safe_pct ?? '', d.good_pct, d.moderate_pct, d.poor_pct, d.chloride_above_pct ?? '', d.anomalies,
-      d.samples, ...keys.map(p => exceed(d, p) ?? '')])];
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
-  a.download = `water-quality_${path.map(p => p.name).join('_') || 'India'}_${$('year').value || 'all'}.csv`;
-  a.click();
+byId('year').onchange = show;
+byId('independent').onchange = show;
+byId('search').oninput = render;
+byId('print').onclick = () => window.print();
+
+byId('basemap').onchange = () => {
+  if (!streetMap) {
+    streetMap = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' });
+  }
+  if (byId('basemap').checked) streetMap.addTo(map);
+  else streetMap.remove();
 };
 
-// Fill the dropdowns; both APIs are optional so the page still works without them
-fetch('/api/limits').then(r => r.json()).then(l => {
-  limits = l;
-  $('metric').innerHTML += Object.entries(l).map(([p, x]) => `<option value="${p}">Exceeding ${x.label} limit</option>`).join('');
+// Download the table on screen as a CSV file
+byId('download').onclick = () => {
+  const params = Object.keys(limits);
+  const lines = [['region', 'safe_pct', 'good_pct', 'moderate_pct', 'poor_pct', 'chloride_above_pct', 'scarcity_risk_pct',
+    'anomalies', 'samples']
+    .concat(params.map(p => p + '_exceed_pct'))];
+  for (const r of Object.values(stats)) {
+    lines.push([`"${r.name}"`, r.safe_pct, r.good_pct, r.moderate_pct, r.poor_pct, r.chloride_above_pct ?? '',
+      r.scarcity_risk ?? '', r.anomalies, r.samples].concat(params.map(p => r.exceed[p] ?? '')));
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+  const place = path.map(p => p.name).join('_') || 'India';
+  link.download = `water-quality_${place}_${byId('year').value || 'all'}.csv`;
+  link.click();
+};
+
+// Breadcrumbs: go back up to India, a state, or a district
+byId('crumbs').onclick = event => {
+  const i = event.target.dataset.i;
+  if (i != null && Number(i) < path.length) {
+    path = path.slice(0, Number(i));
+    show();
+  }
+};
+
+// Table rows work like clicking the region on the map
+byId('rows').onclick = event => {
+  const row = event.target.closest('tr');
+  if (row) openRegion(row.dataset.name);
+};
+
+// ---------- Lists filled once from the API ----------
+
+async function loadLists() {
+  limits = await (await fetch('/api/limits')).json();
+  for (const [p, limit] of Object.entries(limits)) {
+    byId('metric').innerHTML += `<option value="${p}">Exceeding ${limit.label} limit</option>`;
+  }
+
+  const years = await (await fetch('/api/years')).json();
+  for (const year of years) byId('year').innerHTML += `<option>${year}</option>`;
+
+  const models = await (await fetch('/api/model')).json();
+  let items = '';
+  for (const m of Object.values(models)) {
+    const scores = m.summary || `accuracy ${m.test_accuracy} · macro F1 ${m.macro_f1}`;
+    items += `<li><b>${escapeHtml(m.name)}:</b> ${escapeHtml(m.method)}. ${escapeHtml(m.trained_on)} · ${escapeHtml(scores)}</li>`;
+  }
+  byId('model-info').innerHTML = items;
   render();
-}).catch(() => {});
-fetch('/api/model').then(r => r.json()).then(ms => {   // "About the model": one list per regional model
-  $('model-info').innerHTML = Object.values(ms).map(m => `<li><b>${esc(m.name)}:</b> ${esc(m.method)}.
-    ${esc(m.trained_on)} · accuracy ${m.test_accuracy} · macro F1 ${m.macro_f1}</li>`).join('');
-}).catch(() => {});
-fetch('/api/years').then(r => r.json()).then(ys => {
-  $('year').innerHTML += ys.map(y => `<option>${y}</option>`).join('');
-}).catch(() => {});
+}
 
-// ---- Independent samples ----
-const say = (text, err) => { $('msg').textContent = text; $('msg').className = err ? 'err' : ''; };
+// ---------- Independent samples ----------
 
-// Location comes from the row if it has one, otherwise from the selected mandal. Readings are validated by the API.
-const toSample = row => ({
-  state: row.state || selected?.state,
-  district: row.district || selected?.district,
-  mandal: row.mandal || selected?.mandal,
-  ...Object.fromEntries(FEATURES.map(f => [f, row[f] || null])),
-});
+function say(text, isError) {
+  byId('msg').textContent = text;
+  byId('msg').className = isError ? 'err' : '';
+}
 
+// A row from the form or a CSV file. Location comes from the row, or else from the selected mandal.
+function toSample(row) {
+  const sample = {
+    state: row.state || selectedMandal?.state,
+    district: row.district || selectedMandal?.district,
+    mandal: row.mandal || selectedMandal?.mandal,
+  };
+  for (const f of FEATURES) sample[f] = row[f] || null;   // the API checks the numbers
+  return sample;
+}
+
+// Simple CSV reader: first line is the header, values are separated by commas
 function parseCSV(text) {
-  const [head, ...lines] = text.trim().split(/\r?\n/).map(l => l.split(',').map(s => s.trim()));
-  return lines.filter(l => l.some(Boolean)).map(l => Object.fromEntries(head.map((h, i) => [h, l[i]])));
-}
-
-async function recent() {   // last 20 independent submissions
-  try {
-    const rows = await (await fetch('/api/independent?limit=20')).json();
-    $('recent').innerHTML = rows.map(r => `<tr><td>${esc((r.created_at ?? '').slice(0, 10))}</td>
-      <td>${esc(r.mandal)}, ${esc(r.district)}</td><td>${r.ph ?? '–'}</td><td>${r.Solids ?? '–'}</td></tr>`).join('');
-  } catch { $('recent').innerHTML = ''; }
+  const lines = text.trim().split(/\r?\n/).map(line => line.split(',').map(v => v.trim()));
+  const header = lines.shift();
+  return lines
+    .filter(values => values.some(v => v !== ''))
+    .map(values => {
+      const row = {};
+      header.forEach((h, i) => { row[h] = values[i]; });
+      return row;
+    });
 }
 
 async function submit(samples) {
-  if (!samples.length) return say('No rows found in the file.', true);
+  if (samples.length === 0) return say('No rows found in the file.', true);
   if (samples.some(s => !s.state || !s.district || !s.mandal)) {
     return say('Click a mandal on the map first, or include state, district and mandal columns in the CSV.', true);
   }
-  const res = await fetch('/api/samples', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(samples),
+
+  const response = await fetch('/api/samples', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(samples),
   });
-  const body = await res.json();
-  if (!res.ok) {
-    const d = Array.isArray(body.detail) ? body.detail[0] : null;
-    return say(d ? `Row ${d.loc[1] + 1}, ${d.loc.at(-1)}: ${d.msg}` : body.detail || 'Upload failed', true);
+  const body = await response.json();
+
+  if (!response.ok) {
+    // FastAPI sends a list of problems; show the first one
+    const problem = Array.isArray(body.detail) ? body.detail[0] : null;
+    if (problem) return say(`Row ${problem.loc[1] + 1}, ${problem.loc[problem.loc.length - 1]}: ${problem.msg}`, true);
+    return say(body.detail || 'Upload failed', true);
   }
+
   say(`Added ${body.added} sample${body.added > 1 ? 's' : ''} to the independent database.`);
-  recent();
-  if (independent) show();
+  loadRecent();
+  if (byId('independent').checked) show();
 }
 
-$('fields').innerHTML = FEATURES.map(f =>
-  `<label>${f.replace('_', ' ')}<input name="${f}" type="number" step="any" min="0"${f === 'ph' ? ' max="14"' : ''}></label>`).join('');
+async function loadRecent() {
+  const rows = await (await fetch('/api/independent?limit=20')).json();
+  byId('recent').innerHTML = rows.map(r => `<tr>
+    <td>${escapeHtml(r.created_at.slice(0, 10))}</td>
+    <td>${escapeHtml(r.mandal)}, ${escapeHtml(r.district)}</td>
+    <td>${r.ph ?? '–'}</td><td>${r.Solids ?? '–'}</td></tr>`).join('');
+}
 
-$('one').onsubmit = async e => {
-  e.preventDefault();
-  if (!selected) return say('Click a mandal on the map first.', true);
-  await submit([toSample(Object.fromEntries(new FormData(e.target)))]);
-  e.target.reset();
+// One input box per reading
+byId('fields').innerHTML = FEATURES.map(f => {
+  const max = f === 'ph' ? ' max="14"' : '';
+  return `<label>${f}<input name="${f}" type="number" step="any" min="0"${max}></label>`;
+}).join('');
+
+byId('one').onsubmit = async event => {
+  event.preventDefault();
+  if (!selectedMandal) return say('Click a mandal on the map first.', true);
+  const row = Object.fromEntries(new FormData(event.target));
+  await submit([toSample(row)]);
+  event.target.reset();
 };
 
-$('csv').onchange = async e => {
-  const file = e.target.files[0];
-  if (file) await submit(parseCSV(await file.text()).map(toSample));
-  e.target.value = '';
+byId('csv').onchange = async event => {
+  const file = event.target.files[0];
+  if (file) {
+    const rows = parseCSV(await file.text());
+    await submit(rows.map(toSample));
+  }
+  event.target.value = '';
 };
 
-$('independent').onchange = e => { independent = e.target.checked; show(); };
+// ---------- Start ----------
 
-// ---- Navigation ----
-$('crumbs').onclick = e => {
-  const i = e.target.dataset.i;
-  if (i != null && +i < path.length) { path = path.slice(0, +i); show(); }
-};
-$('rows').onclick = e => {
-  const row = e.target.closest('tr');
-  if (row) path.length < 2 ? drill(row.dataset.name) : select(row.dataset.name);
-};
-
-recent();
+loadLists();
+loadRecent();
 show();

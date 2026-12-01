@@ -56,3 +56,11 @@ desktop.ini
 independent.db
 _backup*/
 
+
+# Jalytics data the app and the scarcity notebook need
+!datasets/*.csv
+!data/*.csv
+!scarcity/*.csv
+!Scarcity_Model.ipynb
+data/weather/
+data/*.log

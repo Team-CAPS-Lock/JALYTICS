@@ -1,0 +1,452 @@
+# Jalytics: project context
+
+Everything about the project in one place: the dashboard, the ML work, the API, hosting, the decisions made so far, and
+the next idea (water scarcity prediction). Written for team members, and mentors picking up the work.
+
+Last updated: 1 December 2026 (scarcity model added).
+
+---
+
+## 1. What Jalytics is
+
+Jalytics is a drinking-water quality dashboard for the **Government of India, Ministry of Jal Shakti**.
+
+It uses groundwater samples from the Central Ground Water Board (CGWB) and shows them on a map of India. You can drill
+down from state to district to mandal. For every region it shows:
+
+- **Predicted water quality**: the share of samples a machine-learning model rates **Good / Moderate / Poor** against
+  BIS IS 10500 drinking-water limits
+- **Limit breaches**: the share of samples above each of 12 BIS limits (pH, TDS, hardness, sulphate, calcium,
+  magnesium, chloride, fluoride, nitrate, arsenic, iron, uranium)
+- **Unusual samples**: samples that look very different from the rest, flagged by an anomaly detector
+- **Scarcity risk next year**: the chance that a district faces safe-water scarcity next year, predicted from
+  weather, population and water condition (section 9)
+
+Anyone can also submit their own test results ("independent tests"). These are stored separately and never mixed into
+the official data unless the viewer turns them on.
+
+### Current status
+
+| Part | Status |
+|---|---|
+| Dashboard (web UI) | Live. Vanilla JS + Leaflet |
+| API (FastAPI) | Live on the home server |
+| Database (MySQL) | Live on the home server |
+| Data on the map | North (8 states) + South (5) + West & Central (6) = 19 states, 141,104 samples |
+| ML models | Water quality: North, South and West + Central Random Forests, team chloride model, anomaly detector. Scarcity: 3 regional Random Forests |
+| Public URL | Temporary Cloudflare link (changes when it restarts). `jalytics.teentechindia.com` still waiting on a Cloudflare setting |
+| East India data | Not found yet |
+| Water scarcity prediction | First version built and on the dashboard (section 9). Uses a quality-based definition of scarcity until groundwater-level data is added |
+
+---
+
+## 2. Where everything lives
+
+| What | Where |
+|---|---|
+| GitHub repo | https://github.com/theusscoder/JALYTICS (`main` branch) |
+| Local project folder | `C:\Users\HP\Downloads\water-dashboard` (not a git clone, files are copied into the repo) |
+| West & Central India notebook + data | `C:\Users\HP\Desktop\SDC I\` |
+| Home server | Mac mini, `~/server/apps/jalytics` (a git clone of the repo) |
+| Architecture diagram | `docs/architecture.svg` (and `.png`) in the repo |
+| Short app context (older, dashboard only) | `CONTEXT.md` in the repo |
+
+### Repo layout
+
+```
+JALYTICS/
+├── main.py              # FastAPI app: API + serves the web page
+├── offline cleaning     # raw CGWB CSVs -> samples.csv (cleaning, district name fixes, uranium units)
+├── offline training       # samples.csv -> model.pkl, anomaly.pkl, model_info.json
+├── samples.csv          # cleaned official data the dashboard reads (read-only)
+├── model.pkl            # Random Forest, North India
+├── westmodel.pkl        # Random Forest, West + Central India (from West_Central_India_Random_Forest.ipynb)
+├── offline scarcity preparation     # district centre, area, Census population + NASA POWER weather -> data/
+├── Scarcity_Model.ipynb # trains the 3 scarcity models -> scarcity/
+├── data/                # census_2011_districts.csv, districts.csv, weather.csv
+├── datasets/            # West + Central CGWB state files
+├── scarcity/            # scarcity_<region>.pkl, scarcity_predictions.csv, scarcity_info.json
+├── anomaly.pkl          # Isolation Forest, all India
+├── model_info.json      # scores of model.pkl
+├── requirements.txt     # scikit-learn pinned to 1.9.1 (the .pkl files need it)
+├── api/                 # teammate Priyanshu's first API + his model (chloride class)
+├── geo/                 # map boundaries: states, districts, mandals (GeoJSON)
+├── static/              # web page (index.html, app.js, style.css) + data files
+│   ├── north_india_groundwater_quality.csv
+│   ├── south_india_clean.csv
+│   ├── southmodel.pkl   # Random Forest from TheFinalOne.ipynb (South India)
+│   └── independent_template.csv
+└── docs/architecture.svg
+```
+
+---
+
+## 3. How the pieces fit
+
+```
+ DATA (CGWB CSVs)            BUILD (offline, Python)              SERVER (FastAPI)                 BROWSER
+ ─────────────────           ───────────────────────              ────────────────                 ───────
+ North India CSV  ─┐
+ South India CSV  ─┼─► offline cleaning ─► samples.csv ─────────► main.py ── HTTP / SSE ───────► index.html + app.js
+ datasets/*.csv   ─┘                          │                    │  scores each region            (Leaflet map)
+                                              ▼                    │  with the right model
+                                       offline training ─► model.pkl ┤
+ TheFinalOne.ipynb ─────────────────────────► southmodel.pkl ──────┤
+ Priyanshu's notebook ──────────────────────► api/model.pkl ───────┤
+                                                                   ▼
+ geo/*.geojson ─────────────────────────────────────────────────► /geo        MySQL (independent tests)
+```
+
+Simple rules the project follows:
+- The **official data is read-only**. Public submissions go only to MySQL.
+- **Models are trained offline** (notebooks / `offline training`) and saved as `.pkl` files. The server only loads them.
+- **No model or region picker in the UI.** All data loads together, and the server picks the right model for each state.
+
+---
+
+## 4. Data
+
+### Source
+
+CGWB groundwater quality data, one file per region or state, all in the same format: about 46 columns, one row per
+well per sampling date. Each row has location columns (State, District, Tehsil, Block, Station, Latitude, Longitude),
+the date, and chemical readings (pH, EC, TDS, calcium, magnesium, sodium, bicarbonate, chloride, sulphate, fluoride,
+nitrate, iron, arsenic, uranium and more).
+
+| Region | File(s) | Raw samples | In the dashboard? |
+|---|---|---|---|
+| North India: Punjab, Haryana, UP, J&K, HP, Delhi, Uttarakhand, Chandigarh | `static/north_india_groundwater_quality.csv` | 25,757 | Yes |
+| South India: AP, Telangana, Karnataka, Kerala, Tamil Nadu | `static/south_india_clean.csv` (already cleaned in `TheFinalOne.ipynb`) | 45,349 | Yes |
+| West: Gujarat, Maharashtra, Rajasthan, Dadra & Nagar Haveli | `datasets/*.csv` | 40,575 | Yes |
+| Central: Madhya Pradesh, Chhattisgarh | `datasets/*.csv` | 29,580 | Yes |
+| East India | None found (searched the repo, all team repos and this laptop) | – | No |
+
+### Cleaning (`offline cleaning`, same rules as `TheFinalOne.ipynb`)
+
+- Text readings ("BDL" etc.) become missing values
+- Impossible values are removed: pH 0 or below 2.5, negative readings, a reading of exactly 0 for Ca, Mg, Na, hardness
+  or bicarbonate, and chloride or sulphate above 5000 while EC is below 5000
+- Duplicate rows (same well, same date) are removed
+- South India only: wells with coordinates outside the region are dropped, plus two corrupted stations
+- District names are mapped to the 2011 district map (`ALIASES`, e.g. Gurugram → Gurgaon). 402 of 419 districts match.
+  The others were created after 2011 (or are Daman / Diu) and show grey.
+- Uranium is converted from µg/L to mg/L for the South and West/Central files (see below)
+- Wells with "-" as tehsil and block are kept for their district, under the mandal "Not recorded"
+
+Result: `samples.csv` has **141,104 rows, 19 states, 2000–2024**.
+
+### Known data problems
+
+- **No Fluoride or Nitrate readings** in any source file. They always show "no data". These matter a lot for Jal
+  Shakti, so a source with them would be the most valuable addition.
+- **Uranium units differ between files (fixed, but confirm with CGWB).** The North file is in mg/L. The South and
+  West/Central files are in µg/L: Maharashtra's *median* would otherwise be 0.8 mg/L (27× the limit) and Karnataka's
+  maximum 2,429 mg/L. `offline cleaning` divides those by 1000. After the fix, 2.6% of samples are above the 0.03 mg/L
+  limit, mostly in Punjab and Haryana (known hotspots).
+- **TDS is sparse** (about 1,200 readings).
+- **Map boundaries** are public community data (datameet 2011 districts, older geohacker taluks for mandals), **not
+  Survey of India approved**. Mandal shapes are coarse (old taluks).
+
+---
+
+## 5. ML part
+
+### The label (same in every model except the chloride one)
+
+The labels follow the BIS IS 10500 limits:
+
+| Reading (mg/L) | Acceptable | Permissible |
+|---|---|---|
+| Total hardness | 200 | 600 |
+| Calcium | 75 | 200 |
+| Magnesium | 30 | 100 |
+| Sulphate | 200 | 400 |
+| Chloride | 250 | 1000 |
+
+- **Good**: every reading is within the acceptable limit
+- **Poor**: at least one reading is above the permissible limit
+- **Moderate**: everything else
+
+The models only get **4 cheap field readings: pH, EC (conductivity), sodium and bicarbonate**. They learn to predict
+the label, which is built from the other 5 readings. Train and test are **split by well**, so a well is never in both
+and the score shows how the model does on wells it has never seen.
+
+### Models
+
+| Model file | Region | Made in | Algorithm | Test results |
+|---|---|---|---|---|
+| `static/southmodel.pkl` | South India | `TheFinalOne.ipynb` | Random Forest, 300 trees | accuracy 0.879, macro F1 0.867, Poor recall 0.904 |
+| `model.pkl` | North India | `offline training` (same method) | Random Forest, 300 trees | accuracy 0.828, macro F1 0.829, Poor recall 0.935 |
+| `westmodel.pkl` | West + Central India (6 states) | `Desktop\SDC I\West_Central_India_Random_Forest.ipynb` | Random Forest, 300 trees | accuracy 0.897, macro F1 0.89, Poor recall 0.92 (saved compressed, 21 MB) |
+| `scarcity/scarcity_<region>.pkl` | North, South, West + Central | `Scarcity_Model.ipynb` | Random Forest, 300 trees each | see section 9 |
+| `api/model.pkl` (Priyanshu) | North India | `North_India_Groundwater_Simplified_ML_Deployment.ipynb` | Logistic Regression, 9 inputs | accuracy 0.940, macro F1 0.873. Predicts **chloride class only** (≤250 / ≤1000 / >1000 mg/L) |
+| `anomaly.pkl` | All India | `offline training` | Isolation Forest | flags about 4–5% of samples as unusual |
+
+- "Poor recall" is the most important number for drinking water: the share of truly unsafe samples the model catches.
+- For every model, **EC is the most important input** (about 0.6), then sodium.
+- Priyanshu's model was first thought to contain East India data. It doesn't: its stored training statistics match the
+  North India data exactly.
+
+### Notebooks
+
+| Notebook | Where | What |
+|---|---|---|
+| `TheFinalOne.ipynb` | `static/` (not in git) | South India: cleaning, labels, 7 models compared, Random Forest chosen, anomaly detection |
+| `North_India_Groundwater_Simplified_ML_Deployment.ipynb` | `static/` (not in git) | North India: chloride-class Logistic Regression (Priyanshu's model) |
+| `West_Central_India_Random_Forest.ipynb` | `Desktop\SDC I\` | West + Central India Random Forest, written in **basic Python only** (plain loops and `if`s), runs in VS Code with Anaconda |
+| `Scarcity_Model.ipynb` | repo root | The 3 scarcity models (section 9), same basic style |
+
+### LSTM: considered, not recommended for this task
+
+- An LSTM is for **sequences**. Our model rates **one sample at a time** from 4 numbers, so there is no sequence.
+- On table-style data like this, Random Forest and gradient boosting usually beat neural networks. They are also faster
+  and easier to explain to a ministry ("300 decision trees voting on BIS limits").
+- An LSTM *could* make sense for **forecasting**, e.g. "will this well turn Poor next year?". But wells are measured
+  only about once a year (median 8 readings per well). 2,099 wells have 15 or more yearly readings, enough to try it.
+- Suggested order: first a Random Forest forecaster that uses each well's recent history, then try an LSTM only if
+  it clearly beats that. See also section 9, where the time-series data is richer.
+
+### Retraining
+
+```bash
+python offline cleaning     # rebuild samples.csv from all source CSVs
+python offline training       # retrain model.pkl + anomaly.pkl, write model_info.json
+python offline scarcity preparation     # district population + weather (downloads are cached in data/weather/)
+# then run Scarcity_Model.ipynb top to bottom (writes scarcity/)
+```
+
+---
+
+## 6. API part (`main.py`, FastAPI, about 255 lines)
+
+### How scoring works
+
+For each region the server takes that region's samples and does the following:
+1. Picks the model by region (`region()` in `main.py`): **`southmodel.pkl`** for AP, Telangana, Karnataka, Kerala,
+   TN and Puducherry; **`westmodel.pkl`** for Gujarat, Maharashtra, Rajasthan, Dadra & Nagar Haveli, Goa, Daman & Diu,
+   MP and Chhattisgarh; **`model.pkl`** for the rest. Each model is given the column names it was trained with.
+2. Fills missing readings with medians, then predicts Good / Moderate / Poor for every sample
+3. Runs the anomaly detector and the team chloride model, and looks up the scarcity risk
+   (district: its own prediction; state: the average of its districts; mandal: none)
+4. Works out, for each BIS parameter, the mean reading and the % of samples above the limit
+5. Sends one JSON row for that region to the browser straight away (Server-Sent Events), so the map fills in region by
+   region
+
+### Endpoints
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/stream/{state\|district\|mandal}?state=&district=&year=&independent=` | A stream: one row per region, then a `done` event |
+| `GET /api/limits` | BIS IS 10500 limits (`LIMITS` in `main.py`) |
+| `GET /api/years` | Years present in the data |
+| `GET /api/model` | Name, method, training data and scores of each model (quality, chloride and scarcity) |
+| `GET /api/independent?limit=20` | Latest public submissions |
+| `POST /api/samples` | Adds public test results: a JSON list (1–10,000) of `{state, district, mandal, ph, Conductivity, Sodium, Bicarbonate, Hardness, Solids, Sulfate, Chloride}`. Readings are optional, must be ≥ 0, and pH must be 0–14 |
+| `GET /geo/*.geojson`, `GET /` | Map boundaries and the web page |
+
+Example row from the live stream (trimmed):
+
+```json
+{"name": "Telangana", "samples": 5072, "independent": 0,
+ "good_pct": 15.0, "moderate_pct": 63.3, "poor_pct": 21.7, "safe_pct": 78.3,
+ "chloride_above_pct": 2.4, "scarcity_risk": 28.1, "anomalies": 53, "ph": 7.7, "tds": 887, "conductivity": 1448,
+ "exceed": {"ph": 3.5, "Hardness": 16.7, "...": "..."},
+ "mean":   {"ph": 7.7, "...": "..."},
+ "tested": {"ph": 5069, "...": "..."}}
+```
+
+`safe_pct` = 100 − `poor_pct` (within permissible limits).
+
+### Database
+
+- **MySQL only** (the team decided against SQLite). The code uses SQLAlchemy and PyMySQL, and the connection comes
+  from the `DATABASE_URL` environment variable. The app refuses to start without it.
+- One table, `samples`: id, state, district, mandal, the 8 readings and created_at. It is created automatically on first
+  start.
+- Example: `DATABASE_URL=mysql+pymysql://jalytics:PASSWORD@127.0.0.1:3306/jalytics?charset=utf8mb4`
+
+### Earlier API (`api/`)
+
+Priyanshu's first standalone `POST /predict` API: 9 inputs, returns the chloride class. It is kept for reference;
+the dashboard uses his model directly.
+
+---
+
+## 7. Dashboard (web UI)
+
+**Stack:** plain HTML + **vanilla JavaScript** + Leaflet (from a CDN). No framework and no build step. The team tried
+React and went back to vanilla on purpose, to keep the code easy to read.
+
+Files: `static/index.html`, `static/app.js`, `static/style.css`.
+
+### Features
+
+- **Map:** India map, drill-down state → district → mandal, breadcrumbs, and colours that fill in live as results stream
+  in
+- **Map views:**
+  - Within permissible limits (model)
+  - Predicted Poor (model)
+  - Chloride above permissible (team model)
+  - Scarcity risk next year (model): green below 20%, red at 60% or more
+  - % exceeding each of the 12 BIS limits
+- **Filters:** year (2000–2024), include independent tests, street map background (OpenStreetMap), region search
+- **KPI cards:** regions, samples, within-limits % with the Good / Moderate / Poor split, worst parameter, unusual
+  samples
+- **Region table:** sorted worst-first. Clicking a row works like clicking the map.
+- **Tooltips:** class split, chloride, scarcity risk, unusual samples, pH / TDS / EC, and the top 3 broken limits
+- **Panels:** parameter summary (BIS limit, mean, % exceeding), About the models, recent independent submissions
+- **Output:** CSV download of the table, print report
+- **Data entry:** add-test form for a selected mandal, and a CSV upload with a template
+- **Footer:** disclaimer naming the data (CGWB), the limits (BIS IS 10500:2012), and that predictions are indicative
+
+`app.js` is written in a **simple style**: plain named functions, `if` statements instead of nested shortcuts,
+and English comments. It was tested end to end with a browser script (drill-down, every view, search, year filter,
+CSV, breadcrumbs, tooltips).
+
+---
+
+## 8. Hosting and operations
+
+### Home server (Mac mini, 8 GB)
+
+| Piece | Details |
+|---|---|
+| App | `~/server/apps/jalytics`, Python 3.11 venv (`.venv`, made with uv) |
+| App service | launchd `com.jalytics.app` runs `run.sh`, which loads `app.env` (chmod 600, holds `DATABASE_URL`) and starts uvicorn on port 8400, loopback only |
+| MySQL | Homebrew MySQL, `brew services`, `127.0.0.1:3306`, database `jalytics`, small memory settings. Root password in `~/.jalytics-mysql-root` (chmod 600) |
+| Public access | launchd `com.jalytics.tunnel`: a Cloudflare **quick tunnel** (`*.trycloudflare.com`). The link changes whenever it restarts, and Cloudflare deletes these tunnels after a while. |
+| Temporary workaround | Since 29 Nov 2026, macOS has had a bug that runs out of local network ports after about 49 days of uptime. Until the next reboot, the app listens on `::1`, and `com.jalytics.dbrelay` (`dbrelay-temp.py`) relays MySQL. **After a reboot, restore `run.sh.bak-20261129`, remove `com.jalytics.dbrelay`, and restart the app.** |
+
+**Update the live site:**
+```bash
+cd ~/server/apps/jalytics && git pull && launchctl kickstart -k gui/$(id -u)/com.jalytics.app
+```
+
+**Get the current temporary link:**
+```bash
+grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' ~/server/apps/jalytics/logs/tunnel.log | tail -1
+```
+If the link is dead (log says "Tunnel not found"), run `launchctl kickstart -k gui/$(id -u)/com.jalytics.tunnel` to get
+a new one.
+
+**Permanent domain (pending, owner action):** in Cloudflare Zero Trust → Networks → Tunnels → the `sutra` tunnel
+(teentechindia account, already running on the Mac) → Public Hostname → add `jalytics.teentechindia.com` →
+`HTTP localhost:8400`. After that the quick tunnel can be removed.
+
+### Running on a laptop
+
+```bash
+pip install -r requirements.txt
+export DATABASE_URL=mysql+pymysql://jalytics:PASSWORD@127.0.0.1:3307/jalytics   # needs a MySQL
+uvicorn main:app --reload        # http://localhost:8000
+```
+On the main dev laptop, a private MySQL lives in `C:\Users\HP\dev\mysql-jalytics` (port 3307, not a Windows service,
+start it by hand). The project `.env` holds its URL. It is optional and only needed to test locally.
+
+---
+
+## 9. Water scarcity prediction (first version built)
+
+> Status: **first version built and live on the dashboard.** The definition of "scarcity" is a stand-in until
+> groundwater-level data is added (see "Next steps" below).
+
+### The question
+
+Will a district face **safe drinking-water scarcity next year**? The answer is a risk from 0 to 100%, shown on the
+map as "Scarcity risk next year (model)".
+
+### What "scarcity" means in this version
+
+We don't have groundwater-level or extraction data yet, so scarcity is defined from the water we *can* measure:
+
+> A district is in **scarcity** in a year when **25% or more of its tested samples are above BIS IS 10500
+> permissible limits** (hardness 600, calcium 200, magnesium 100, sulphate 400, chloride 1000 mg/L).
+
+This is measured straight from the lab readings, not from our other models. The model forecasts it **one year ahead**.
+
+### Data (per district, per year)
+
+| Input | Source | File |
+|---|---|---|
+| Unsafe share this year, average EC | CGWB samples | `samples.csv` |
+| Monsoon rainfall (June–September), yearly rainfall, monsoon vs normal (%) | NASA POWER monthly rainfall, 2000–2024, at each district's centre | `data/weather.csv` (120,600 rows, 402 districts) |
+| Average temperature, peak pre-monsoon heat (April–May max) | NASA POWER | `data/weather.csv` |
+| Population density | Census 2011 population ÷ district area from the map | `data/census_2011_districts.csv`, `data/districts.csv` (401 of 402 districts matched) |
+
+Only district-years with at least 5 tested samples are used: 5,345 district-years, 3,747 of them with a known next
+year to learn from. 27% of those are scarcity years.
+
+`offline scarcity preparation` builds `data/districts.csv` and `data/weather.csv`. NASA POWER is free and needs no key; downloads
+are cached in `data/weather/` (about 7 MB, not in git).
+
+### Models and results
+
+There is one Random Forest per region (300 trees, `class_weight="balanced"`), made in `Scarcity_Model.ipynb`.
+
+They are **trained on 2000–2014 and tested on 2015 onwards**, years the models never saw. Each is compared with a
+simple rule that uses no ML: "next year will look like this year".
+
+| Region | Test rows | Accuracy | Recall (scarcity caught) | Simple rule recall | AUC | AUC without weather |
+|---|---|---|---|---|---|---|
+| North | 184 | 0.83 | **0.96** | 0.78 | **0.94** | 0.92 |
+| South | 213 | 0.78 | **0.70** | 0.61 | 0.87 | 0.88 |
+| West + Central | 580 | 0.85 | **0.76** | 0.67 | **0.93** | 0.92 |
+
+- In every region the model **catches more scarcity than the simple rule**, at about the same accuracy.
+- **Weather helps in North and West + Central** (AUC up about 0.02). In South it doesn't (yet).
+- The strongest inputs are this year's unsafe share and EC (about 0.6–0.7 of the importance together). Rainfall and
+  temperature add the rest.
+- CGWB tested far fewer districts after 2017, so recent years are thin. This is why the test starts in 2015.
+
+### Output
+
+For each district, the latest year that has samples and weather (mostly 2021–2023) is used to predict the year after.
+
+- **Predictions:** `scarcity/scarcity_predictions.csv`, 384 districts. Each row has the risk %, the year of data
+  used, the unsafe share now, monsoon vs normal, pre-monsoon heat and density.
+- **The 3 models:** `scarcity/scarcity_<region>.pkl`
+- **Scores and definition:** `scarcity/scarcity_info.json`
+
+The server only reads the CSV.
+
+- **Highest-risk states (average of districts):** Rajasthan 64%, Haryana 55%, Delhi 53%, Tamil Nadu 53%
+- **Lowest-risk states:** Chhattisgarh 1%, Kerala 0.4%
+- **Highest-risk districts:** Barmer, Jaisalmer, Hanumangarh and Jodhpur (Rajasthan), Bhiwani (Haryana), all above 94%
+
+### Limits of this version
+
+- "Scarcity" here means **unsafe water**, not **too little water**. A district with plenty of water that is unsafe
+  counts as scarce, and a district running dry with clean water doesn't.
+- The model mostly learns that districts which are bad stay bad. Weather adds a little.
+- Population is from 2011 and doesn't change over the years.
+- Weather is taken at one point per district (its centre).
+
+### Next steps
+
+1. Add **groundwater level** (CGWB / India-WRIS monitoring wells, pre- and post-monsoon) and the **stage of
+   groundwater extraction** (CGWB Dynamic Ground Water Resources: Safe / Semi-critical / Critical / Over-exploited).
+   This would turn "unsafe water" into "safe water available", or let us use the official categories as the target.
+2. Add demand: current population estimates, irrigation, Jal Jeevan Mission tap connections
+3. Try seasonal (pre- vs post-monsoon) forecasts. Time-series models such as LSTM fit better here than in the
+   quality task, because rainfall and water levels are real sequences. Try one only if it beats the Random Forest.
+4. Confirm with Jal Shakti which definition of scarcity they want to act on
+
+---
+
+## 10. Decisions and preferences so far
+
+- **Keep the code simple and easy to reproduce.** Basic syntax in notebooks; plain functions in JS and Python.
+- **Vanilla JS, not React**, for the dashboard (tried React, reverted).
+- **MySQL only** for the database, no SQLite.
+- **No model or region selector**: all data loads together, and the right model is picked per state.
+- **Architecture diagram stays plain and simple** (light, no glossy graphics, no tunnel or infra details).
+- The teammate's model and earlier API (`api/`) are kept and credited, not overwritten.
+
+## 11. Open tasks
+
+1. Set up `jalytics.teentechindia.com` (Cloudflare setting, owner action)
+2. Find **East India** data (and any source with fluoride / nitrate)
+3. Scarcity: add groundwater-level / extraction data and a real availability target (section 9)
+4. Confirm the uranium units with CGWB
+5. After the next Mac reboot, remove the temporary port-bug workaround (section 8)
+6. Replace the map boundaries with Survey of India-approved ones before any official use
