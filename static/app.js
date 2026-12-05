@@ -475,8 +475,8 @@ function metricTable(items) {
 
 function renderModels(models) {
   const { inputs, classes, regions } = models.quality;
-  const quality = Object.entries(regions).map(([id, m]) => ({ title: id, note: m.trained_on, metrics: m.metrics }));
-  const scarcity = models.scarcity.results.map(r => ({ title: r.region, note: 'scarcity model', metrics: r.metrics }));
+  const quality = Object.entries(regions).map(([id, m]) => ({ title: id, note: m.trained_on, metrics: m.metrics || { 'Test accuracy': m.test_accuracy, 'Macro F1': m.macro_f1, 'Poor recall': m.poor_recall } }));
+  const scarcity = models.scarcity.results.map(r => ({ title: r.region, note: 'scarcity model', metrics: r.metrics || { Accuracy: r['model accuracy'], Recall: r['model recall'], 'ROC AUC': r['model AUC'] } }));
   const aucs = models.scarcity.results.map(r => r['model AUC']);
   byId('model-inputs').textContent = `Random Forest per region: ${inputs.join(', ')} → ${classes.join(' / ')}`;
   byId('model-quality').innerHTML = metricTable(quality);

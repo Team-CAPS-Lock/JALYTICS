@@ -68,9 +68,13 @@ h2 { margin: 0 0 8px; font-size: 18px; line-height: 1.2; font-weight: 400; } h2 
 details { margin: 4px 0 12px; } summary { cursor: pointer; color: var(--muted); }
 #rows tr { cursor: pointer; } #rows tr:hover { background: #ece7d8; }
 
-#one { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; align-items: end; }
+#one { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; align-items: start; }
 #one label { font-size: 12px; color: var(--muted); } #one input { display: block; width: 100%; padding: 0 8px; margin-top: 2px; }
-#sel.on { color: var(--brand); font-weight: 600; } #msg { color: #1a7a3a; } #msg.err { color: var(--c4); }
+#sel { font-size: 12px; color: var(--muted); } #sel.on { color: var(--brand); font-weight: 600; font-size: 13px; padding: 6px 10px; background: #e6f1ec; border-left: 3px solid var(--brand); border-radius: var(--r); }
+#p-recent td:nth-child(2), #p-recent th:nth-child(2) { text-align: left; white-space: normal; }
+#one button { grid-column: 1 / -1; justify-self: start; margin-top: 4px; }
+label.file { position: relative; display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r); background: #fff; cursor: pointer; }
+label.file:hover { border-color: #c9c1ae; } label.file input { position: absolute; opacity: 0; width: 100%; height: 100%; inset: 0; cursor: pointer; } #msg { color: #1a7a3a; } #msg.err { color: var(--c4); }
 #p-add p { margin: 8px 0; } #p-models p { margin: 0 0 8px; }
 
 @media print { .filters, button, .bar, #p-add { display: none !important; } body { height: auto; overflow: visible; } main { display: block; }

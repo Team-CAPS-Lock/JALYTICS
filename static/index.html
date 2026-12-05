@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Jalytics · Drinking Water Quality · Ministry of Jal Shakti</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=2026-12-05e">
+  <link rel="stylesheet" href="style.css?v=2026-12-05f">
 </head>
 <body data-metric="safe">
   <header>
@@ -91,23 +91,23 @@
 <h3>Add test results</h3>
       <p id="sel">Open a district and click a mandal first.</p>
       <form id="one">
-        <label>ph<input name="ph" type="number" step="any" min="0" max="14"></label>
-        <label>Conductivity<input name="Conductivity" type="number" step="any" min="0"></label>
-        <label>Sodium<input name="Sodium" type="number" step="any" min="0"></label>
-        <label>Bicarbonate<input name="Bicarbonate" type="number" step="any" min="0"></label>
-        <label>Hardness<input name="Hardness" type="number" step="any" min="0"></label>
-        <label>Solids<input name="Solids" type="number" step="any" min="0"></label>
-        <label>Sulfate<input name="Sulfate" type="number" step="any" min="0"></label>
-        <label>Chloride<input name="Chloride" type="number" step="any" min="0"></label>
-        <button>Add sample</button>
+        <label>pH<input name="ph" type="number" step="any" min="0" max="14"></label>
+        <label>Conductivity (µS/cm)<input name="Conductivity" type="number" step="any" min="0"></label>
+        <label>Sodium (mg/L)<input name="Sodium" type="number" step="any" min="0"></label>
+        <label>Bicarbonate (mg/L)<input name="Bicarbonate" type="number" step="any" min="0"></label>
+        <label>Hardness (mg/L)<input name="Hardness" type="number" step="any" min="0"></label>
+        <label>TDS (mg/L)<input name="Solids" type="number" step="any" min="0"></label>
+        <label>Sulphate (mg/L)<input name="Sulfate" type="number" step="any" min="0"></label>
+        <label>Chloride (mg/L)<input name="Chloride" type="number" step="any" min="0"></label>
+        <button type="submit">Add sample</button>
       </form>
-      <p>Or upload a CSV (<a href="independent_template.csv" download>template</a>): <input type="file" id="csv" accept=".csv"></p>
+      <p>Or upload a CSV (<a href="independent_template.csv" download>template</a>): <label class="file">Choose CSV file<input type="file" id="csv" accept=".csv"></label></p>
       <p id="msg"></p>
     </div>
       </section>
   </main>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=2026-12-05e"></script>
+  <script src="app.js?v=2026-12-05f"></script>
 </body>
 </html>
