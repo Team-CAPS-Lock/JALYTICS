@@ -1,0 +1,52 @@
+{
+  "inputs": ["ph", "Conductivity", "Sodium", "Bicarbonate"],
+  "classes": ["Good", "Moderate", "Poor"],
+  "label": "Good: within BIS IS 10500 acceptable limits (hardness, Ca, Mg, sulphate, chloride). Poor: beyond the permissible limits. Moderate: in between.",
+  "method": "Four regional Random Forests, each made by a different teammate with their own choices and kept exactly as made. main.py only gives each one the same four readings under its own column names and reports Good / Moderate / Poor.",
+  "regions": {
+    "north": {
+      "name": "North India",
+      "file": "models/north_model.pkl",
+      "made_by": "offline training (notebook TheFinalOne method)",
+      "states": ["punjab", "haryana", "uttar pradesh", "jammu & kashmir", "himachal pradesh", "nct of delhi", "uttarakhand", "chandigarh"],
+      "trained_on": "18,885 samples from 3,816 wells: Chandigarh, Haryana, Himachal Pradesh, Jammu & Kashmir, NCT of Delhi, Punjab, Uttar Pradesh, Uttarakhand",
+      "model_inputs": ["ph", "Conductivity", "Sodium", "Bicarbonate"],
+      "test_accuracy": 0.828,
+      "macro_f1": 0.829,
+      "poor_recall": 0.935
+    },
+    "south": {
+      "name": "South India",
+      "file": "models/south_model.pkl",
+      "made_by": "notebooks/South_India_TheFinalOne.ipynb",
+      "states": ["andhra pradesh", "telangana", "karnataka", "kerala", "tamil nadu", "puducherry"],
+      "trained_on": "26,325 samples: Andhra Pradesh, Karnataka, Kerala, Tamil Nadu, Telangana",
+      "model_inputs": ["Potential of Hydrogen (pH)", "Electric Conductivity (μS/cm)", "Sodium (mg/L)", "Bicarbonate (mg/L)"],
+      "test_accuracy": 0.879,
+      "macro_f1": 0.867,
+      "poor_recall": 0.904
+    },
+    "west": {
+      "name": "West + Central India",
+      "file": "models/west_model.pkl",
+      "made_by": "notebook West_Central_India_Random_Forest.ipynb",
+      "states": ["gujarat", "maharashtra", "rajasthan", "dadara & nagar havelli", "goa", "daman & diu", "madhya pradesh", "chhattisgarh"],
+      "trained_on": "58,282 samples from 7,355 wells: West and Central India",
+      "model_inputs": ["pH", "EC", "Sodium", "Bicarbonate"],
+      "test_accuracy": 0.897,
+      "macro_f1": 0.89,
+      "poor_recall": 0.92
+    },
+    "east": {
+      "name": "East + North-East India",
+      "file": "models/east_model.pkl",
+      "made_by": "notebooks/East_India_Random_Forest.ipynb",
+      "states": ["odisha", "west bengal", "bihar", "jharkhand", "assam", "tripura", "meghalaya", "arunachal pradesh", "arunanchal pradesh", "nagaland", "manipur", "mizoram", "sikkim"],
+      "trained_on": "14,859 samples from 4,444 wells: East and North-East India",
+      "model_inputs": ["pH", "EC", "Sodium", "Bicarbonate"],
+      "test_accuracy": 0.889,
+      "macro_f1": 0.84,
+      "poor_recall": 0.89
+    }
+  }
+}

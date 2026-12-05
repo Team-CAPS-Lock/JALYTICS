@@ -1,99 +1,110 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drinking Water Quality Dashboard · Ministry of Jal Shakti</title>
+  <title>Jalytics · Drinking Water Quality · Ministry of Jal Shakti</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=2026-12-02a">  <!-- bump ?v= after changing the file -->
+  <!-- Pico CSS, "conditional" build: styles only what is inside class="pico" (the side panel), never the map -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.conditional.min.css">
+  <link rel="stylesheet" href="style.css?v=2026-12-05c">  <!-- bump ?v= after changing the file -->
 </head>
 <body>
   <header>
     <div>
-      <small>Government of India · Ministry of Jal Shakti</small>
-      <h1>Drinking Water Quality Dashboard</h1>
+      <h1>Jalytics</h1>
+      <small>Drinking water quality · Ministry of Jal Shakti</small>
     </div>
-    <span id="status">Connecting…</span>
+    <div class="actions">
+      <span id="status">Connecting…</span>
+      <button id="predict" title="Re-run all predictions for this view">Predict again</button>
+    </div>
   </header>
 
   <main>
     <div id="map"></div>
-    <aside>
-      <nav id="crumbs"></nav>
-      <div class="controls">
-        <select id="metric"><option value="safe">Within permissible limits (model)</option>
-          <option value="poor">Predicted Poor quality (model)</option>
-          <option value="chloride">Chloride above permissible (team model)</option>
-          <option value="scarcity">Water scarcity score, coming dry season</option></select>
-        <select id="year"><option value="">All years</option></select>
-      </div>
-      <label class="toggle"><input type="checkbox" id="independent"> Include independent tests</label>
-      <label class="toggle"><input type="checkbox" id="basemap"> Show street basemap</label>
-      <div class="kpis">
-        <div><b id="k-regions">–</b>Regions</div>
-        <div><b id="k-samples">–</b>Samples tested</div>
-        <div><b id="k-safe">–</b>Within limits (model)<small id="k-split"></small></div>
-        <div><b id="k-worst">–</b>Worst parameter</div>
-        <div><b id="k-unusual">–</b>Unusual samples</div>
-      </div>
-      <section id="scarcity">
-        <h2>Water scarcity outlook <small id="s-season">coming dry season</small></h2>
-        <div class="scarcity-kpis">
-          <div><b id="s-avg">–</b>Average score</div>
-          <div><b id="s-high">–</b><span id="s-high-label">Districts with severe score (≥ 75)</span></div>
-        </div>
-        <p class="hint" id="s-title">Most at risk</p>
-        <ol id="s-top"></ol>
-        <button id="s-map">Show scarcity on the map</button>
-        <p class="hint" id="s-why"></p>
-        <p class="hint">Score 0–100 for the coming dry season (November to May, until the next monsoon), for every
-          district and mandal in India: 40% monsoon rain vs normal (IMD), 30% reservoir storage vs normal (CWC, 8 Oct 2026,
-          by state), 20% dry-season drought outlook (machine-learning model) and 10% groundwater stress (CGWB 2025).
-          Below 25 low, 25–50 moderate, 50–75 high, 75+ severe.</p>
-      </section>
+    <div class="legend" id="legend"></div>
 
-      <div class="legend" id="legend"></div>
-      <div class="controls">
-        <input type="search" id="search" placeholder="Search region…">
-        <button id="download">Download CSV</button>
-        <button id="print">Print report</button>
+    <aside class="pico">
+      <nav id="crumbs"></nav>
+
+      <div class="row">
+        <select id="metric" aria-label="Colour the map by">
+          <option value="safe">Within limits</option>
+          <option value="poor">Predicted Poor</option>
+          <option value="scarcity">Scarcity score</option></select>
+        <select id="year" aria-label="Year"><option value="">All years</option></select>
       </div>
-      <table>
+      <div class="row switches">
+        <label><input type="checkbox" role="switch" id="independent"> Independent tests</label>
+        <label><input type="checkbox" role="switch" id="basemap"> Street map</label>
+      </div>
+
+      <div class="kpis">
+        <article><b id="k-safe">–</b>within limits<span class="split" id="k-split"></span></article>
+        <article><b id="k-samples">–</b>samples · <span id="k-regions">–</span> regions</article>
+        <article><b id="k-worst">–</b>worst parameter</article>
+        <article><b id="k-unusual">–</b>unusual samples</article>
+      </div>
+
+      <article id="scarcity">
+        <header>Scarcity outlook <small id="s-season">coming dry season</small></header>
+        <div class="kpis">
+          <div><b id="s-avg">–</b>average score</div>
+          <div><b id="s-high">–</b><span id="s-high-label">severe (≥ 75)</span></div>
+        </div>
+        <small id="s-title">Most at risk</small>
+        <ol id="s-top"></ol>
+        <small id="s-why"></small>
+        <button id="s-map" class="outline">Show on map</button>
+        <details>
+          <summary>How the score works</summary>
+          <small>0–100 for November to May: 40% monsoon rain vs normal (IMD), 30% reservoirs vs normal (CWC),
+            20% drought outlook (ML model), 10% groundwater stress (CGWB). Below 25 low, 75+ severe.</small>
+        </details>
+      </article>
+
+      <div class="row">
+        <input type="search" id="search" placeholder="Search region…">
+        <button id="download" class="secondary outline" title="Download CSV">CSV</button>
+        <button id="print" class="secondary outline" title="Print report">Print</button>
+      </div>
+      <table class="striped">
         <thead><tr><th id="th-level"></th><th id="th-metric">Safe</th><th>Samples</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
 
-      <details open>
-        <summary>Parameter summary (BIS IS 10500)</summary>
+      <details name="more">
+        <summary>Parameters (BIS IS 10500)</summary>
         <table><thead><tr><th>Parameter</th><th>Limit</th><th>Mean</th><th>Exceed</th></tr></thead>
           <tbody id="params"></tbody></table>
       </details>
-
-      <details>
-        <summary>About the model</summary>
-        <ul id="model-info"></ul>
+      <details name="more">
+        <summary>Models</summary>
+        <small id="model-inputs"></small>
+        <table><thead><tr><th>Region</th><th>Accuracy</th><th>F1</th><th>Poor recall</th></tr></thead>
+          <tbody id="model-info"></tbody></table>
+        <small id="model-scarcity"></small>
       </details>
-
-      <details>
-        <summary>Recent independent submissions</summary>
+      <details name="more">
+        <summary>Recent independent tests</summary>
         <table><thead><tr><th>Date</th><th>Location</th><th>pH</th><th>TDS</th></tr></thead>
           <tbody id="recent"></tbody></table>
       </details>
-
-      <section id="add">
-        <h2>Add independent test results</h2>
-        <p id="sel">Open a district and click a mandal to add tests for it.</p>
+      <details name="more" id="add">
+        <summary>Add test results</summary>
+        <small id="sel">Open a district and click a mandal first.</small>
         <form id="one"><div id="fields"></div><button>Add sample</button></form>
-        <p class="hint">Or upload many samples as a CSV (<a href="independent_template.csv" download>template</a>).
-          Rows without state, district and mandal go to the selected mandal.</p>
+        <small>Or upload a CSV (<a href="independent_template.csv" download>template</a>):</small>
         <input type="file" id="csv" accept=".csv">
-        <p id="msg"></p>
-      </section>
-      <p class="note">Data: CGWB groundwater samples · Limits: BIS IS 10500:2012 · Predictions are indicative</p>
+        <small id="msg"></small>
+      </details>
+
+      <p class="note">Data: CGWB · Limits: BIS IS 10500:2012 · Predictions are indicative</p>
     </aside>
   </main>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=2026-12-02a"></script>
+  <script src="app.js?v=2026-12-05c"></script>
 </body>
 </html>

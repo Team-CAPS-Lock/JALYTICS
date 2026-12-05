@@ -1,49 +1,25 @@
-# Python
-venv/
-.venv/
-__pycache__/
-*.py[cod]
-.ipynb_checkpoints/
-
-# Secrets and server settings
 .env
-.env.*
-app.env
-*.pem
-*.key
-
-# Logs and OS files
-logs/
+__pycache__/
+.ipynb_checkpoints/
+_archive/
+data/imd/*.grd
+data/weather/
 *.log
-.DS_Store
-Thumbs.db
-desktop.ini
-.vscode/
-.idea/
-
-# Only the files needed to run the app are in the repo.
-# Training notebooks, build scripts and raw data stay on the laptop and the server.
-*.ipynb
-data/
-datasets/
-docs/
-_backup*/
-frontend/
-independent.db
-scarcity/*.pkl
-static/*.ipynb
-static/north_india_groundwater_quality.csv
-static/south_india_clean.csv
-offline cleaning
-offline map preparation
-offline training
-offline scarcity preparation
-offline rain preparation
-CONTEXT.md
-PROJECT_CONTEXT.md
-api/main.py
-api/README.md
-api/requirements.txt
-dbrelay-temp.py
+# Large build inputs: not in git, served from https://jalytics.teentechindia.com/data instead (see README)
+data/raw/
+data/geoBoundaries-IND-ADM3_simplified.geojson
+data/weather.csv
+data/imd_rain_district.csv
+data/imd_rain_mandal.csv
+data/imd/
+# Server-only files and local tools
+.env.*
+.venv/
+app.env
 run.sh
 run.sh.bak*
+dbrelay-temp.py
+main.py.before-db
+logs/
+independent.db
+.DS_Store

@@ -3,6 +3,6 @@ uvicorn
 pandas
 numpy
 joblib
-scikit-learn==1.9.1   # the pickles (model.pkl, anomaly.pkl, static/southmodel.pkl) need a matching version
+scikit-learn==1.9.1   # the models in models/*.pkl need this exact version
 sqlalchemy
 pymysql               # MySQL driver (DATABASE_URL=mysql+pymysql://...)

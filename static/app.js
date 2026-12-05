@@ -68,7 +68,6 @@ function colorFor(score) {
 function valueOf(region) {
   if (metric === 'safe') return region.safe_pct;
   if (metric === 'poor') return region.poor_pct;
-  if (metric === 'chloride') return region.chloride_above_pct;
   if (metric === 'scarcity') return region.scarcity_risk;
   return region.exceed[metric];          // % of samples above this BIS limit
 }
@@ -93,41 +92,39 @@ function regionColor(region) {
 }
 
 function metricName() {
-  if (metric === 'safe') return 'Safe';
+  if (metric === 'safe') return 'Within limits';
   if (metric === 'poor') return 'Poor';
-  if (metric === 'chloride') return 'Chloride';
-  if (metric === 'scarcity') return 'Score';
+  if (metric === 'scarcity') return 'Scarcity';
   return limits[metric].label;
 }
 
-// Text shown when hovering over a region
+// Good / Moderate / Poor shares as one stacked bar (HTML)
+function splitBar(good, moderate, poor) {
+  return [[good, '#1a9850', 'Good'], [moderate, '#fdae61', 'Moderate'], [poor, '#d73027', 'Poor']]
+    .map(([share, color, label]) => `<i style="width:${share}%;background:${color}" title="${label} ${share}%"></i>`).join('');
+}
+
+// Text shown when hovering over a region: short, the details are in the side panel
 function tooltip(region) {
   let html = `<b>${escapeHtml(region.name)}</b>`;
-  html += `<br>Within limits (model): ${percent(region.safe_pct)}`;
-  html += `<br>Good ${region.good_pct}% · Moderate ${region.moderate_pct}% · Poor ${region.poor_pct}%`;
-  html += `<br>Chloride above permissible (team model): ${percent(region.chloride_above_pct)}`;
-  if (region.scarcity_risk != null) html += `<br>Water scarcity score, coming dry season: ${region.scarcity_risk} / 100`;
-  if (region.anomalies > 0) html += `<br>Unusual samples: ${region.anomalies}`;
-  html += `<br>Samples: ${region.samples}`;
+  html += `<br>Within limits: <b>${percent(region.safe_pct)}</b> · Poor ${percent(region.poor_pct)}`;
+  if (region.scarcity_risk != null) html += `<br>Scarcity score: <b>${region.scarcity_risk}</b> / 100`;
+  html += `<br>${number(region.samples)} samples`;
   if (region.independent > 0) html += ` (${region.independent} independent)`;
-  html += `<br>pH ${region.ph ?? '–'} · TDS ${region.tds ?? '–'} mg/L · EC ${region.conductivity ?? '–'} µS/cm`;
+  if (region.anomalies > 0) html += ` · ${region.anomalies} unusual`;
 
-  // The three BIS limits this region breaks most often
+  // The two BIS limits this region breaks most often
   const broken = Object.keys(limits)
     .filter(p => region.exceed[p] > 0)
-    .sort((a, b) => region.exceed[b] - region.exceed[a])
-    .slice(0, 3);
-  for (const p of broken) html += `<br>${limits[p].label}: ${region.exceed[p]}% exceed`;
+    .sort((a, b) => region.exceed[b] - region.exceed[a]).slice(0, 2);
+  if (broken.length > 0) html += '<br>Most exceeded: ' + broken.map(p => `${limits[p].label} ${region.exceed[p]}%`).join(', ');
   return html;
 }
 
 // ---------- Map ----------
 
 async function loadGeo(level) {
-  if (!geoFiles[level]) {
-    const response = await fetch(GEO[level].url);
-    geoFiles[level] = await response.json();
-  }
+  if (!geoFiles[level]) geoFiles[level] = await (await fetch(GEO[level].url)).json();
   return geoFiles[level];
 }
 
@@ -141,8 +138,7 @@ async function show() {
   shapes = {};
 
   // Only show the children of the region that was opened
-  const geo = await loadGeo(level);
-  let features = geo.features;
+  let features = (await loadGeo(level)).features;
   if (parent) features = features.filter(f => key(f.properties[cfg.parent]) === key(parent.name));
   // Mandals: also check the state, because some district names exist in two states (e.g. Aurangabad)
   if (level === 'mandal') features = features.filter(f => key(f.properties.ST_NM) === key(path[0].name));
@@ -176,7 +172,7 @@ function startStream(level) {
   if (byId('year').value) query.set('year', byId('year').value);
 
   source = new EventSource(`/api/stream/${level}?${query}`);
-  byId('status').textContent = 'Streaming model results…';
+  byId('status').textContent = 'Predicting…';
 
   source.onmessage = event => {
     const region = JSON.parse(event.data);
@@ -187,12 +183,14 @@ function startStream(level) {
   };
   source.addEventListener('done', () => {
     source.close();
-    const data = byId('independent').checked ? 'Official + independent' : 'Official data only';
-    byId('status').textContent = `${data} · updated ${new Date().toLocaleTimeString('en-IN')}`;
+    const data = byId('independent').checked ? 'Official + independent' : 'Official data';
+    byId('status').textContent = `Predicted ${new Date().toLocaleTimeString('en-IN', { timeStyle: 'short' })} · ${data}`;
+    byId('predict').disabled = false;
   });
   source.onerror = () => {
     source.close();
     byId('status').textContent = 'Connection lost';
+    byId('predict').disabled = false;
   };
 }
 
@@ -203,7 +201,8 @@ function openRegion(name) {
     show();
   } else {
     selectedMandal = { state: path[0].name, district: path[1].name, mandal: name };
-    byId('sel').textContent = `Adding to: ${name}, ${path[1].name}, ${path[0].name}`;
+    byId('sel').textContent = `Adding to ${name}, ${path[1].name}`;
+    byId('add').open = true;
     byId('sel').className = 'on';
   }
 }
@@ -237,11 +236,9 @@ function colorScarcity() {
     if (!s) continue;
     shape.setStyle({ fillColor: scarcityColor(s.risk) });
     if (!stats[name]) {   // no water samples here: show the scarcity numbers in the tooltip
-      let html = `<b>${escapeHtml(shape.regionName)}</b><br>Water scarcity score, coming dry season: ${s.risk} / 100`;
+      let html = `<b>${escapeHtml(shape.regionName)}</b><br>Scarcity score: <b>${s.risk}</b> / 100`;
       html += `<br>Monsoon 2026: ${s.monsoon > 0 ? '+' : ''}${s.monsoon}% vs normal`;
-      if (path.length === 1 && s.first.stage_of_extraction != null) {
-        html += `<br>Groundwater extraction: ${s.first.stage_of_extraction}% of recharge`;
-      }
+      if (path.length === 1 && s.first.stage_of_extraction != null) html += `<br>Groundwater use: ${s.first.stage_of_extraction}%`;
       shape.setTooltipContent(html);
     }
   }
@@ -292,7 +289,7 @@ function renderKpis(regions) {
   byId('k-regions').textContent = regions.length;
   byId('k-samples').textContent = number(samples);
   byId('k-safe').textContent = samples ? share(safe) + '%' : '–';
-  byId('k-split').textContent = `Good ${share(good)}% · Moderate ${share(moderate)}% · Poor ${share(poor)}%`;
+  byId('k-split').innerHTML = samples ? splitBar(share(good), share(moderate), share(poor)) : '';
   byId('k-unusual').textContent = number(unusual);
 }
 
@@ -301,7 +298,7 @@ function renderLegend() {
   if (metric === 'safe') labels = ['≥ 80%', '60–80%', '40–60%', '< 40%'];
   if (metric === 'scarcity') labels = ['< 25 low', '25–50', '50–75', '≥ 75 severe'];
   const colors = ['#1a9850', '#a6d96a', '#fdae61', '#d73027'];
-  let html = '';
+  let html = `<b>${escapeHtml(metricName())}</b>`;
   labels.forEach((label, i) => { html += `<span><i style="background:${colors[i]}"></i>${label}</span>`; });
   html += `<span><i style="background:${GREY}"></i>No data</span>`;
   byId('legend').innerHTML = html;
@@ -365,23 +362,20 @@ function renderScarcity() {
   }
   byId('s-avg').textContent = (total / list.length).toFixed(1);   // a score out of 100
   byId('s-high').textContent = `${high} of ${list.length}`;
-  byId('s-high-label').textContent = (path.length > 1 ? 'Mandals' : 'Districts') + ' with severe score (≥ 75)';
+  byId('s-high-label').textContent = (path.length > 1 ? 'mandals' : 'districts') + ' severe (≥ 75)';
 
   // The list from the API is already sorted, highest risk first
-  const top = list.slice(0, 5);
-  byId('s-title').textContent = path.length > 1 ? 'Mandals most at risk' : 'Most at risk';
+  byId('s-title').textContent = path.length > 1 ? 'Mandals most at risk' : 'Districts most at risk';
   if (district) byId('s-season').textContent = 'dry season ' + district.season.replace('-', '–');
   const d0 = path.length > 1 && district ? district : list[0];
-  let why = `${path.length > 1 ? d0.district + ' district' : 'Most at risk: ' + d0.district}: `;
-  why += `monsoon 2026 ${d0.monsoon_vs_normal_pct}% vs normal (IMD)`;
-  if (d0.reservoir_vs_normal_pct != null) why += `, ${d0.state} reservoirs ${d0.reservoir_vs_normal_pct}% vs normal (CWC)`;
-  if (d0.stage_of_extraction != null) why += `, groundwater extraction ${d0.stage_of_extraction}% of recharge`;
-  if (d0.outlook_pct != null) why += `, dry-season drought outlook ${d0.outlook_pct}%`;
-  byId('s-why').textContent = why + '.';
+  // Why the top district scores high, in a few numbers
+  let why = `${d0.district}: monsoon ${d0.monsoon_vs_normal_pct}%`;
+  if (d0.reservoir_vs_normal_pct != null) why += ` · reservoirs ${d0.reservoir_vs_normal_pct}%`;
+  if (d0.stage_of_extraction != null) why += ` · groundwater use ${d0.stage_of_extraction}%`;
+  byId('s-why').textContent = why;
   let html = '';
-  for (const d of top) {
-    let where = path.length > 0 ? d.district : `${d.district}, ${d.state}`;
-    if (path.length > 1) where = d.mandal;
+  for (const d of list.slice(0, 5)) {   // top 5
+    const where = path.length > 1 ? d.mandal : (path.length > 0 ? d.district : `${d.district}, ${d.state}`);
     html += `<li><span>${escapeHtml(where)}</span>
       <span class="bar"><i style="width:${d.risk_pct}%;background:${scarcityColor(d.risk_pct)}"></i></span>
       <b>${d.risk_pct}</b></li>`;
@@ -407,10 +401,15 @@ byId('independent').onchange = show;
 byId('search').oninput = render;
 byId('print').onclick = () => window.print();
 
+// Predict again: fetch the scarcity outlook and re-run the models for the current view (path, year, independent kept)
+byId('predict').onclick = () => {
+  byId('predict').disabled = true;
+  loadScarcity();
+  show();
+};
+
 byId('basemap').onchange = () => {
-  if (!streetMap) {
-    streetMap = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' });
-  }
+  if (!streetMap) streetMap = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' });
   if (byId('basemap').checked) streetMap.addTo(map);
   else streetMap.remove();
 };
@@ -418,11 +417,10 @@ byId('basemap').onchange = () => {
 // Download the table on screen as a CSV file
 byId('download').onclick = () => {
   const params = Object.keys(limits);
-  const lines = [['region', 'safe_pct', 'good_pct', 'moderate_pct', 'poor_pct', 'chloride_above_pct', 'scarcity_risk_pct',
-    'anomalies', 'samples']
+  const lines = [['region', 'safe_pct', 'good_pct', 'moderate_pct', 'poor_pct', 'scarcity_score', 'anomalies', 'samples']
     .concat(params.map(p => p + '_exceed_pct'))];
   for (const r of Object.values(stats)) {
-    lines.push([`"${r.name}"`, r.safe_pct, r.good_pct, r.moderate_pct, r.poor_pct, r.chloride_above_pct ?? '',
+    lines.push([`"${r.name}"`, r.safe_pct, r.good_pct, r.moderate_pct, r.poor_pct,
       r.scarcity_risk ?? '', r.anomalies, r.samples].concat(params.map(p => r.exceed[p] ?? '')));
   }
   const link = document.createElement('a');
@@ -457,20 +455,23 @@ async function loadScarcity() {
 
 async function loadLists() {
   limits = await (await fetch('/api/limits')).json();
-  for (const [p, limit] of Object.entries(limits)) {
-    byId('metric').innerHTML += `<option value="${p}">Exceeding ${limit.label} limit</option>`;
-  }
+  for (const [p, limit] of Object.entries(limits)) byId('metric').innerHTML += `<option value="${p}">${limit.label} over limit</option>`;
 
   const years = await (await fetch('/api/years')).json();
   for (const year of years) byId('year').innerHTML += `<option>${year}</option>`;
 
+  // Models: one row per regional water-quality model (all have the same inputs and classes), then the scarcity score
   const models = await (await fetch('/api/model')).json();
-  let items = '';
-  for (const m of Object.values(models)) {
-    const scores = m.summary || `accuracy ${m.test_accuracy} · macro F1 ${m.macro_f1}`;
-    items += `<li><b>${escapeHtml(m.name)}:</b> ${escapeHtml(m.method)}. ${escapeHtml(m.trained_on)} · ${escapeHtml(scores)}</li>`;
+  const { inputs, classes, regions } = models.quality;
+  byId('model-inputs').textContent = `Random Forest per region: ${inputs.join(', ')} → ${classes.join(' / ')}`;
+  let rows = '';
+  for (const m of Object.values(regions)) {
+    rows += `<tr title="${escapeHtml(m.trained_on)}"><td>${escapeHtml(m.name)}</td>
+      <td>${m.test_accuracy}</td><td>${m.macro_f1}</td><td>${m.poor_recall}</td></tr>`;
   }
-  byId('model-info').innerHTML = items;
+  byId('model-info').innerHTML = rows;
+  const aucs = models.scarcity.results.map(r => r['model AUC']);
+  byId('model-scarcity').textContent = `Scarcity outlook: Random Forest per region, AUC ${Math.min(...aucs)}–${Math.max(...aucs)}`;
   render();
 }
 
@@ -498,11 +499,7 @@ function parseCSV(text) {
   const header = lines.shift();
   return lines
     .filter(values => values.some(v => v !== ''))
-    .map(values => {
-      const row = {};
-      header.forEach((h, i) => { row[h] = values[i]; });
-      return row;
-    });
+    .map(values => Object.fromEntries(header.map((h, i) => [h, values[i]])));
 }
 
 async function submit(samples) {
@@ -512,8 +509,7 @@ async function submit(samples) {
   }
 
   const response = await fetch('/api/samples', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(samples),
   });
   const body = await response.json();
@@ -527,7 +523,11 @@ async function submit(samples) {
 
   say(`Added ${body.added} sample${body.added > 1 ? 's' : ''} to the independent database.`);
   loadRecent();
-  if (byId('independent').checked) show();
+  // Show the new sample: independent tests on, all years (it is dated this year), quality colours instead of scarcity
+  byId('independent').checked = true;
+  byId('year').value = '';
+  if (metric === 'scarcity') byId('metric').value = metric = 'safe';
+  show();
 }
 
 async function loadRecent() {

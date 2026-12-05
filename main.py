@@ -1,28 +1,34 @@
-"""Scores water samples with the model and streams region stats to the UI (Server-Sent Events).
+"""Scores water samples with the models and streams region stats to the UI (Server-Sent Events).
 
-The model (offline training, from TheFinalOne.ipynb) is a Random Forest that predicts 3 classes from
-pH, conductivity, sodium and bicarbonate: Good / Moderate / Poor (BIS IS 10500 acceptable / permissible).
-An Isolation Forest (anomaly.pkl) flags unusual samples. Model details are served at /api/model.
+Four regional Random Forests, each made by a different teammate and kept as made (models/*_model.pkl, described in
+models/quality_models.json). They get the same four readings (pH, conductivity, sodium, bicarbonate) under their own
+column names and all answer Good / Moderate / Poor (BIS IS 10500). An Isolation Forest (models/anomaly.pkl) flags
+unusual samples. Model details are served at /api/model.
 
-Official data (samples.csv) is read-only. Samples added by independent users go to a separate
-MySQL database (set DATABASE_URL) and are only included when the UI asks for them.
+All data is read from MySQL (set DATABASE_URL); fill it with `python load_db.py`.
+Official CGWB samples are in the table official_samples (read-only here). Samples added by independent users go to
+the table samples and are only included when the UI asks for them.
 """
 import asyncio
+import html
 import json
 import os
+import urllib.parse
 from typing import Literal
 
 import joblib
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ConfigDict, Field, create_model
 from sqlalchemy import Column, DateTime, Float, Integer, MetaData, String, Table, create_engine, func, insert, select
+from sqlalchemy.exc import NoSuchTableError
 
-# Columns the model reads (must match offline training).
-MODEL_INPUTS = ["ph", "Conductivity", "Sodium", "Bicarbonate"]
+# Water-quality models: one per region, each as its author made it. quality_models.json describes them all.
+QUALITY_INFO = json.load(open("models/quality_models.json", encoding="utf-8"))
+MODEL_INPUTS = QUALITY_INFO["inputs"]   # ph, Conductivity, Sodium, Bicarbonate
 # Columns of an independent sample: model inputs + extra readings. Keep in sync with FEATURES in app.js.
 FEATURES = MODEL_INPUTS + ["Hardness", "Solids", "Sulfate", "Chloride"]
 LOCATION = ["state", "district", "mandal"]
@@ -48,82 +54,142 @@ LIMITS = {
 PARAMS = list(LIMITS)
 MAX_UPLOAD = 10_000
 
-# Four regional Random Forests with the same 4 inputs and classes (Good / Moderate / Poor).
-# Each sample is scored by the model of its region (see region()).
-SOUTH = {"andhra pradesh", "telangana", "karnataka", "kerala", "tamil nadu", "puducherry"}
-WEST = {"gujarat", "maharashtra", "rajasthan", "dadara & nagar havelli", "goa", "daman & diu",
-        "madhya pradesh", "chhattisgarh"}   # West + Central India
-EAST = {"odisha", "west bengal", "bihar", "jharkhand", "assam", "tripura", "meghalaya", "arunachal pradesh", "arunanchal pradesh",
-        "nagaland", "manipur", "mizoram", "sikkim"}   # East + North-East India
+# Each sample is scored by the model of its state's region (see region()); states in no list use the North model.
+REGIONS = QUALITY_INFO["regions"]
+MODELS = {name: joblib.load(r["file"]) for name, r in REGIONS.items()}
+anomaly = joblib.load("models/anomaly.pkl")   # Isolation Forest: -1 = unusual sample
 
 
 def region(state) -> str:
     s = str(state).strip().casefold()
-    return "south" if s in SOUTH else "west" if s in WEST else "east" if s in EAST else "north"
+    return next((name for name, r in REGIONS.items() if s in r["states"]), "north")
 
 
-MODELS = {
-    "north": (joblib.load("model.pkl"), json.load(open("model_info.json"))),  # offline training
-    "south": (joblib.load("static/southmodel.pkl"), {                          # original, from the notebook
-        "inputs": MODEL_INPUTS, "classes": ["Good", "Moderate", "Poor"],
-        "trained_on": "CGWB groundwater, South India: AP, Karnataka, Kerala, TN, Telangana (26,325 rows)",
-        "test_accuracy": 0.879, "macro_f1": 0.867, "poor_recall": 0.904,
-        "method": "notebook TheFinalOne.ipynb: Random Forest, 3 classes (BIS acceptable / permissible)"}),
-    "west": (joblib.load("westmodel.pkl"), {                                    # West_Central_India_Random_Forest.ipynb
-        "inputs": MODEL_INPUTS, "classes": ["Good", "Moderate", "Poor"],
-        "trained_on": "CGWB groundwater, West + Central India: Gujarat, Maharashtra, Rajasthan, DNH, MP, "
-                      "Chhattisgarh (58,282 rows, 7,355 wells)",
-        "test_accuracy": 0.897, "macro_f1": 0.89, "poor_recall": 0.92,
-        "method": "notebook West_Central_India_Random_Forest.ipynb: Random Forest, 3 classes (BIS acceptable / permissible)"}),
-    "east": (joblib.load("eastmodel.pkl"), {                                    # East_India_Random_Forest.ipynb
-        "inputs": MODEL_INPUTS, "classes": ["Good", "Moderate", "Poor"],
-        "trained_on": "CGWB groundwater, East + North-East India: Odisha, West Bengal, Bihar, Jharkhand, Assam, "
-                      "Tripura, Meghalaya, Arunachal Pradesh, Nagaland (14,859 rows, 4,444 wells)",
-        "test_accuracy": 0.889, "macro_f1": 0.84, "poor_recall": 0.89,
-        "method": "notebook East_India_Random_Forest.ipynb: Random Forest, 3 classes (BIS acceptable / permissible)"}),
-}
-anomaly = joblib.load("anomaly.pkl")   # Isolation Forest: -1 = unusual sample
-# Team model (Priyanshu, api/model.pkl): chloride class from 9 readings, Logistic Regression, North India notebook.
-CHLORIDE = joblib.load("api/model.pkl")
-CHLORIDE_INPUTS = ["ph", "Conductivity", "EstHardness", "Calcium", "Magnesium", "Sodium", "Sulfate", "Alkalinity",
-                   "Bicarbonate"]
-CHLORIDE_INFO = {"name": "Chloride class (team model)", "inputs": CHLORIDE_INPUTS,
-                 "classes": ["Acceptable", "Permissible", "Above Permissible"],
-                 "trained_on": "CGWB groundwater, North India (notebook North_India_Groundwater…)",
-                 "test_accuracy": 0.940, "macro_f1": 0.873, "poor_recall": 0.92,
-                 "method": "Logistic Regression; label = chloride ≤250 / ≤1000 / >1000 mg/L"}
-# Scarcity model (Scarcity_Model.ipynb): chance that the coming dry season (Nov-May) is a drought season, predicted
-# at the end of the monsoon from IMD rainfall, soil moisture, heat, groundwater stress and population.
-# The notebook saves one prediction per district and per mandal; the server only reads them.
-scarcity = pd.read_csv("scarcity/scarcity_predictions.csv")
-SCARCITY_INFO = json.load(open("scarcity/scarcity_info.json"))
-SCARCITY_RISK = {(str(s).casefold(), str(d).casefold()): r
-                 for s, d, r in zip(scarcity["state"], scarcity["district"], scarcity["risk_pct"])}
-scarcity_mandals = pd.read_csv("scarcity/scarcity_mandal_predictions.csv")
-MANDAL_RISK = {(str(s).casefold(), str(d).casefold(), str(m).casefold()): r for s, d, m, r in
-               zip(scarcity_mandals["state"], scarcity_mandals["district"], scarcity_mandals["mandal"],
-                   scarcity_mandals["risk_pct"])}
+# Water scarcity score (notebooks/Scarcity_Model.ipynb): the model inputs per district and mandal and the model
+# description are in MySQL (load_db.py). The score is predicted from them on every request.
+db = create_engine(DATABASE_URL, pool_pre_ping=True)
+try:  # tables filled by load_db.py
+    official_table = Table("official_samples", MetaData(), autoload_with=db)
+    district_features_table = Table("scarcity_features_district", MetaData(), autoload_with=db)
+    mandal_features_table = Table("scarcity_features_mandal", MetaData(), autoload_with=db)
+    scarcity_info_table = Table("scarcity_info", MetaData(), autoload_with=db)
+except NoSuchTableError as missing:
+    raise SystemExit(f"Table {missing} is missing: run  python load_db.py  to fill the database")
+for table in (official_table, district_features_table, mandal_features_table):
+    for column in table.c:
+        if isinstance(column.type, Float):
+            column.type.asdecimal = False  # MySQL DOUBLE would otherwise come back as Decimal, not float
 
 
-def scarcity_risk(level, g):
+
+def query(statement) -> list:
+    """Rows of a SELECT, as tuples."""
+    with db.connect() as con:
+        return con.execute(statement).all()
+
+
+SCARCITY_INFO = json.loads(query(select(scarcity_info_table.c.info))[0][0])  # model description for /api/model
+
+# The four scarcity Random Forests (one per region), loaded once. They are only models; scores are predicted per request.
+SCARCITY_FEATURES = SCARCITY_INFO["inputs"]
+SCARCITY_MODELS = {r: joblib.load(f"models/scarcity_{r}.pkl") for r in ("north", "south", "west", "east")}
+for scarcity_model in SCARCITY_MODELS.values():
+    scarcity_model.n_jobs = 1  # a few hundred rows: threads would cost more than they save
+SCARCITY_WEIGHTS = {"rain_score": 0.40, "reservoir_score": 0.30, "outlook_score": 0.20, "groundwater_score": 0.10}
+
+
+def between_0_and_1(values):
+    return values.clip(lower=0, upper=1)
+
+
+def scarcity_score(rows):
+    """0-100 score from the indicators (same as scarcity_score() in step 7 of the notebook)."""
+    rows["reservoir_vs_normal_pct"] = rows["reservoir_vs_normal_pct"].astype(float)  # None -> NaN when a state has none
+    rows["rain_score"] = between_0_and_1(-rows["monsoon_vs_normal_pct"] / 60)
+    rows["reservoir_score"] = between_0_and_1(-rows["reservoir_vs_normal_pct"] / 60)
+    rows["outlook_score"] = rows["outlook_pct"] / 100
+    rows["groundwater_score"] = between_0_and_1((rows["stage_of_extraction"] - 60) / 40)
+    total = 0
+    weight_used = 0
+    for column, weight in SCARCITY_WEIGHTS.items():
+        known = rows[column].notna()
+        total = total + rows[column].fillna(0) * weight
+        weight_used = weight_used + known * weight
+    rows["risk_pct"] = (total / weight_used * 100).round(1)
+    return rows
+
+
+def district_scores(state=None, district=None) -> pd.DataFrame:
+    """Reads the inputs of the districts from MySQL, predicts the drought outlook and scores them (every request)."""
+    t = district_features_table
+    q = select(t)
+    if state:
+        q = q.where(t.c.state == state.strip())
+    if district:
+        q = q.where(t.c.district == district.strip())
+    rows = pd.read_sql(q, db)
+    rows.columns = [str(c) for c in rows.columns]  # plain names, as the models were trained with
+    rows["outlook_pct"] = 0.0
+    for name, model in SCARCITY_MODELS.items():
+        own = rows["region"] == name
+        if own.any():
+            rows.loc[own, "outlook_pct"] = model.predict_proba(rows.loc[own, SCARCITY_FEATURES])[:, 1] * 100
+    for col in ("outlook_pct", "monsoon_vs_normal_pct", "october_soil_vs_normal_pct"):
+        rows[col] = rows[col].round(1)  # the notebook rounds these before it scores
+    rows = scarcity_score(rows)
+    columns = ["state", "district", "region", "outlook_pct", "monsoon_vs_normal_pct", "october_rain_vs_normal_mm",
+               "october_soil_vs_normal_pct", "stage_of_extraction", "stressed_units_pct", "density", "season",
+               "reservoir_vs_normal_pct", "rain_score", "reservoir_score", "outlook_score", "groundwater_score",
+               "risk_pct"]
+    return rows[columns].sort_values("risk_pct", ascending=False, kind="mergesort")
+
+
+def mandal_scores(state=None, district=None) -> pd.DataFrame:
+    """Mandals: their own monsoon rain from MySQL, the other inputs (and the outlook) from their district."""
+    t = mandal_features_table
+    q = select(t)
+    if state:
+        q = q.where(t.c.state == state.strip())
+    if district:
+        q = q.where(t.c.district == district.strip())
+    rows = pd.read_sql(q, db)
+    rows["monsoon_vs_normal_pct"] = rows["monsoon_vs_normal_pct"].round(1)
+    parts = district_scores(state, district)[["state", "district", "outlook_pct", "stage_of_extraction",
+                                              "reservoir_vs_normal_pct"]]
+    rows = scarcity_score(rows.merge(parts, on=["state", "district"], how="inner"))
+    rows = rows[["state", "district", "mandal", "risk_pct", "monsoon_vs_normal_pct", "reservoir_vs_normal_pct"]]
+    return rows.sort_values("risk_pct", ascending=False, kind="mergesort")
+
+
+def scarcity_risks(level) -> dict:
+    """Risk of every place of one level, predicted now from MySQL. Keys are lower-case names."""
+    if level == "mandal":
+        rows = mandal_scores()
+        keys = zip(rows["state"], rows["district"], rows["mandal"])
+    else:
+        rows = district_scores()
+        keys = zip(rows["state"], rows["district"])
+    return {tuple(str(k).strip().casefold() for k in key): r for key, r in zip(keys, rows["risk_pct"])}
+
+
+def scarcity_risk(level, g, risks):
     """Mandal / district: its own risk. State: average of all its districts."""
     if level == "mandal":
-        k = (str(g["state"].iloc[0]).casefold(), str(g["district"].iloc[0]).strip().casefold(),
-             str(g["mandal"].iloc[0]).strip().casefold())
-        return MANDAL_RISK.get(k)
+        k = tuple(str(g[c].iloc[0]).strip().casefold() for c in ("state", "district", "mandal"))
+        return risks.get(k)
     if level == "state":
-        state = str(g["state"].iloc[0]).casefold()
-        risks = [r for (s, d), r in SCARCITY_RISK.items() if s == state]
+        state = str(g["state"].iloc[0]).strip().casefold()
+        found = [r for (s, d), r in risks.items() if s == state]
     else:
-        pairs = set(zip(g["state"].astype(str).str.casefold(), g["district"].astype(str).str.strip().str.casefold()))
-        risks = [SCARCITY_RISK[p] for p in pairs if p in SCARCITY_RISK]
-    return round(sum(risks) / len(risks), 1) if risks else None
+        pairs = set(zip(g["state"].astype(str).str.strip().str.casefold(),
+                        g["district"].astype(str).str.strip().str.casefold()))
+        found = [risks[p] for p in pairs if p in risks]
+    return round(sum(found) / len(found), 1) if found else None
 
 
-official = pd.read_csv("samples.csv")  # readings + state, district, mandal columns
-MEDIANS = official[MODEL_INPUTS].median()  # fills missing readings before scoring
+# Fills missing readings before scoring
+MEDIANS = pd.read_sql(select(*[official_table.c[c] for c in MODEL_INPUTS]), db).median()
 
-db = create_engine(DATABASE_URL, pool_pre_ping=True)
 samples_table = Table(
     "samples", MetaData(),
     Column("id", Integer, primary_key=True),
@@ -164,12 +230,24 @@ def add_samples(samples: list[Sample]):
     return {"added": len(samples)}
 
 
-def dataset(independent: bool) -> pd.DataFrame:
-    df = official.assign(source="official")
+def dataset(independent: bool, state=None, district=None, year=None) -> pd.DataFrame:
+    """Samples of one region, read from MySQL (MySQL compares the names ignoring case)."""
+    official = select(*[c for c in official_table.c if c.name != "station"])
+    for col, val in (("state", state), ("district", district)):
+        if val:
+            official = official.where(official_table.c[col] == val.strip())
+    if year is not None:
+        official = official.where(official_table.c.year == year)
+    df = pd.read_sql(official, db).assign(source="official")
     if independent:
-        cols = [samples_table.c[c] for c in LOCATION + FEATURES + ["created_at"]]
-        extra = pd.read_sql(select(*cols), db)
+        extra = select(*[samples_table.c[c] for c in LOCATION + FEATURES + ["created_at"]])
+        for col, val in (("state", state), ("district", district)):
+            if val:
+                extra = extra.where(samples_table.c[col] == val.strip())
+        extra = pd.read_sql(extra, db)
         extra["year"] = pd.to_datetime(extra.pop("created_at")).dt.year  # missing params stay NaN
+        if year is not None:
+            extra = extra[extra["year"] == year]
         df = pd.concat([df, extra.assign(source="independent")], ignore_index=True)
     return df
 
@@ -192,49 +270,33 @@ def exceed_pct(values: pd.Series, limit: dict):
 
 @app.get("/api/model")
 def about_model():
-    names = {"north": "North India", "south": "South India", "west": "West + Central India",
-             "east": "East + North-East India"}
-    scores = "; ".join(f'{r["region"]}: accuracy {r["model accuracy"]}, recall {r["model recall"]}, AUC {r["model AUC"]}'
-                       for r in SCARCITY_INFO["results"])
-    scarcity_info = {"name": SCARCITY_INFO["name"],
-                     "method": SCARCITY_INFO["score"] + ". Outlook model: Random Forest per region; " + SCARCITY_INFO["definition"],
-                     "trained_on": "IMD gridded rainfall 2000-2026, NASA POWER soil moisture and heat, CWC reservoirs, "
-                                   "CGWB groundwater 2022-2025, Census 2011 population; every district and mandal",
-                     "summary": f'{SCARCITY_INFO["test"]}. {scores}', "details": SCARCITY_INFO}
-    return {**{k: {"name": names[k], **info} for k, (_, info) in MODELS.items()}, "chloride": CHLORIDE_INFO,
-            "scarcity": scarcity_info}
-
-
-def chloride_class(g: pd.DataFrame) -> np.ndarray:
-    """Team model: Acceptable / Permissible / Above Permissible chloride, per sample (its imputer fills gaps)."""
-    x = g.assign(EstHardness=2.497 * g["Calcium"] + 4.118 * g["Magnesium"])[CHLORIDE_INPUTS].astype(float)
-    return CHLORIDE.predict(x.set_axis(CHLORIDE.feature_names_in_, axis=1))
+    """Water-quality models (same inputs and classes, one per region) and the scarcity score."""
+    quality = {k: QUALITY_INFO[k] for k in ("inputs", "classes", "label", "method")}
+    return {"quality": {**quality, "regions": REGIONS}, "scarcity": SCARCITY_INFO}
 
 
 def predict(x: pd.DataFrame, states: pd.Series) -> np.ndarray:
     """Good / Moderate / Poor per sample, using the model of each sample's region."""
     out = np.empty(len(x), dtype=object)
     regions = states.map(region).to_numpy()
-    for name in MODELS:
+    for name, model in MODELS.items():
         rows = regions == name
         if rows.any():
-            rf = MODELS[name][0]  # each model expects the column names it was trained with
-            out[rows] = rf.predict(x[rows].set_axis(rf.feature_names_in_, axis=1))
+            own = x[rows].set_axis(REGIONS[name]["model_inputs"], axis=1)  # the model's own column names
+            out[rows] = model.predict(own)
     return out
 
 
 @app.get("/api/scarcity/mandals")
 def scarcity_mandal_list(state: str, district: str):
-    """Scarcity risk for every mandal of one district, highest first."""
-    rows = scarcity_mandals[(scarcity_mandals["state"].str.casefold() == state.strip().casefold())
-                            & (scarcity_mandals["district"].str.casefold() == district.strip().casefold())]
-    return json.loads(rows.sort_values("risk_pct", ascending=False).to_json(orient="records"))
+    """Scarcity score for every mandal of one district, highest first (predicted now)."""
+    return json.loads(mandal_scores(state, district).to_json(orient="records"))
 
 
 @app.get("/api/scarcity")
 def scarcity_list():
-    """Scarcity risk next year for every district (from Scarcity_Model.ipynb), highest first."""
-    return json.loads(scarcity.to_json(orient="records"))
+    """Scarcity score for every district, highest first (predicted now)."""
+    return json.loads(district_scores().to_json(orient="records"))
 
 
 @app.get("/api/limits")
@@ -244,7 +306,7 @@ def limits():
 
 @app.get("/api/years")
 def years():
-    return sorted(int(y) for y in official["year"].unique())
+    return sorted(int(y) for (y,) in query(select(official_table.c.year).distinct()))
 
 
 @app.get("/api/independent")
@@ -259,12 +321,8 @@ def recent_independent(limit: int = 20):
 async def stream(level: Literal["state", "district", "mandal"],
                  state: str | None = None, district: str | None = None,
                  independent: bool = False, year: int | None = None):
-    df = dataset(independent)
-    for col, val in (("state", state), ("district", district)):
-        if val:
-            df = df[df[col].astype(str).str.strip().str.casefold() == val.strip().casefold()]
-    if year is not None:
-        df = df[df["year"] == year]
+    df = await asyncio.to_thread(dataset, independent, state, district, year)  # query MySQL
+    risks = await asyncio.to_thread(scarcity_risks, level)  # scarcity predicted once for this request
 
     async def events():
         for _, g in df.groupby(df[level].astype(str).str.strip().str.casefold()):
@@ -283,8 +341,7 @@ async def stream(level: Literal["state", "district", "mandal"],
                 "poor_pct": share["Poor"],
                 "anomalies": int(unusual.sum()),
                 "safe_pct": round(100 - share["Poor"], 1),  # within permissible limits
-                "chloride_above_pct": round(float((chloride_class(g) == "Above Permissible").mean()) * 100, 1),
-                "scarcity_risk": scarcity_risk(level, g),
+                "scarcity_risk": scarcity_risk(level, g, risks),
                 "ph": num(g["ph"].mean(), 3),
                 "tds": None if tds is None else int(tds),
                 "conductivity": None if cond is None else int(cond),
@@ -296,6 +353,125 @@ async def stream(level: Literal["state", "district", "mandal"],
         yield "event: done\ndata: {}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream")
+
+
+# ---- Public data explorer: /data lists the files under data/, /data/<file> previews or downloads one (read-only) ----
+DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+DATA_EXT = (".csv", ".geojson", ".json")
+DATA_SKIP = ("imd", "weather")  # big download caches, not data sets
+DATA_INFO = {  # one line per known file (a path ending in "/" matches a whole folder)
+    "samples.csv": "Cleaned CGWB water samples, as used by the dashboard.",
+    "raw/": "CGWB source file for one region (input of offline cleaning).",
+    "scarcity_predictions.csv": "Water scarcity scores per district.",
+    "scarcity_mandal_predictions.csv": "Water scarcity scores per mandal.",
+    "scarcity_features_district.csv": "Scarcity model inputs per district for this season (loaded into MySQL, predicted live).",
+    "scarcity_features_mandal.csv": "Mandal monsoon rain vs normal for this season (loaded into MySQL, used in the live score).",
+    "imd_rain_district.csv": "IMD rainfall per district.",
+    "imd_rain_mandal.csv": "IMD rainfall per mandal.",
+    "weather.csv": "NASA POWER weather per district.",
+    "groundwater.csv": "CGWB groundwater assessment 2022-2025.",
+    "census_2011_districts.csv": "Census 2011 figures per district.",
+    "districts.csv": "District list.",
+    "reservoirs_2026.csv": "CWC reservoir storage, 2026.",
+    "geoBoundaries-IND-ADM3_simplified.geojson": "geoBoundaries sub-district (mandal) boundaries, the source of geo/mandals.geojson.",
+}
+PAGE = ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<title>{title}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">'
+        '<style>table{{font-size:.8rem}} td,th{{padding:.25rem .5rem;white-space:nowrap}} .wide{{overflow-x:auto}}</style></head>'
+        '<body><main class="container-fluid"><p><a href="/">Dashboard</a> | <a href="/data">Data files</a> | <a href="/docs">API docs</a></p>{body}</main></body></html>')
+_file_stats = {}  # path -> (rows, columns), computed once
+
+
+def data_files() -> list[str]:
+    """Every .csv / .geojson / .json under data/ (relative paths with /), without the cache folders."""
+    found = []
+    for folder, dirs, names in os.walk(DATA_DIR):
+        if folder == DATA_DIR:
+            dirs[:] = [d for d in dirs if d not in DATA_SKIP]
+        found += [os.path.relpath(os.path.join(folder, n), DATA_DIR).replace(os.sep, "/") for n in names if n.lower().endswith(DATA_EXT)]
+    return sorted(found)
+
+
+def data_info(path: str) -> str:
+    return DATA_INFO.get(path) or next((t for k, t in DATA_INFO.items() if k.endswith("/") and path.startswith(k)), "")
+
+
+def file_stats(path: str):
+    """(rows, columns) of a file; CSV rows = lines - 1, GeoJSON rows = features. Counted once, then cached."""
+    if path not in _file_stats:
+        full = os.path.join(DATA_DIR, path)
+        if path.endswith(".csv"):
+            with open(full, "rb") as f:
+                rows = sum(1 for _ in f) - 1
+            _file_stats[path] = (rows, len(pd.read_csv(full, nrows=0, encoding="utf-8-sig").columns))
+        elif path.endswith(".geojson"):
+            with open(full, encoding="utf-8") as f:
+                feats = json.load(f)["features"]
+            _file_stats[path] = (len(feats), len(feats[0]["properties"]) if feats else 0)
+        else:
+            _file_stats[path] = (None, None)
+    return _file_stats[path]
+
+
+def html_table(columns, rows) -> str:
+    head = "".join(f"<th>{html.escape(str(c))}</th>" for c in columns)
+    body = "".join("<tr>" + "".join(f"<td>{html.escape(str(v))}</td>" for v in r) + "</tr>" for r in rows)
+    return f'<div class="wide"><table class="striped"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
+@app.get("/data", response_class=HTMLResponse)
+def data_index():
+    rows = []
+    for p in data_files():
+        n, cols = file_stats(p)
+        mb = os.path.getsize(os.path.join(DATA_DIR, p)) / 1e6
+        link = urllib.parse.quote(p)
+        rows.append(f'<tr><td>{html.escape(p)}</td><td>{mb:.2f}</td><td>{"" if n is None else f"{n:,}"}</td><td>{cols or ""}</td>'
+                    f'<td style="white-space:normal">{html.escape(data_info(p))}</td>'
+                    f'<td><a href="/data/{link}">Preview</a> | <a href="/data/{link}?download=1">Download</a></td></tr>')
+    table = ("<table class='striped'><thead><tr><th>File</th><th>MB</th><th>Rows</th><th>Columns</th><th>Description</th><th></th></tr></thead>"
+             f"<tbody>{''.join(rows)}</tbody></table>")
+    return PAGE.format(title="Jalytics data", body=f"<h1>Jalytics data files</h1><p>Open data behind the dashboard (read-only). "
+                       f"Rows = records (CSV) or features (GeoJSON).</p><div class='wide'>{table}</div>")
+
+
+@app.get("/data/{path:path}")
+def data_file(path: str, rows: int = 100, q: str = "", download: int = 0):
+    full = os.path.realpath(os.path.join(DATA_DIR, path))
+    # Only a file from the listing is served: this blocks "..", other folders, and the cache folders
+    if os.path.relpath(full, DATA_DIR).replace(os.sep, "/") not in data_files() or not os.path.isfile(full):
+        raise HTTPException(404, "Not found")
+    if download:
+        return FileResponse(full, filename=os.path.basename(full))
+    rows = min(max(rows, 1), 1000)
+    q = q.strip()
+    n, cols = file_stats(path)
+    if path.endswith(".csv"):
+        shown, columns = [], []
+        for chunk in pd.read_csv(full, dtype=str, keep_default_na=False, encoding="utf-8-sig", encoding_errors="replace", chunksize=20000):
+            columns = list(chunk.columns)
+            if q:  # keep the rows where any cell contains the text
+                chunk = chunk[chunk.apply(lambda c: c.str.contains(q, case=False, regex=False)).any(axis=1)]
+            shown += chunk.head(rows - len(shown)).values.tolist()
+            if len(shown) >= rows:
+                break  # enough rows: the rest of the file is not read
+    elif path.endswith(".geojson"):
+        with open(full, encoding="utf-8") as f:
+            feats = [x["properties"] for x in json.load(f)["features"]]
+        columns = list(feats[0]) if feats else []
+        if q:
+            feats = [p for p in feats if q.lower() in " ".join(map(str, p.values())).lower()]
+        shown = [[p.get(c, "") for c in columns] for p in feats[:rows]]
+    else:
+        with open(full, encoding="utf-8", errors="replace") as f:
+            return HTMLResponse(PAGE.format(title=path, body=f"<h1>{html.escape(path)}</h1><pre>{html.escape(f.read(20000))}</pre>"))
+    form = (f'<form method="get" role="group"><input name="q" value="{html.escape(q, quote=True)}" placeholder="Search text (any column)">'
+            f'<input type="number" name="rows" min="1" max="1000" value="{rows}"><button>Show</button></form>')
+    link = urllib.parse.quote(path)
+    head = (f"<h1>{html.escape(path)}</h1><p>{html.escape(data_info(path))}</p><p>{n:,} {'features' if path.endswith('.geojson') else 'rows'}, "
+            f"{len(columns)} columns. <a href='/data/{link}?download=1'>Download</a> | <a href='/data'>All files</a></p>{form}"
+            f"<p>Showing {len(shown)} {'matching ' if q else ''}rows.</p>")
+    return HTMLResponse(PAGE.format(title=path, body=head + html_table(columns, shown)))
 
 
 app.mount("/geo", StaticFiles(directory="geo"), name="geo")
