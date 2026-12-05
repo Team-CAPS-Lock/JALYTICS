@@ -377,7 +377,7 @@ DATA_EXT = (".csv", ".geojson", ".json")
 DATA_SKIP = ("imd", "weather")  # big download caches, not data sets
 DATA_INFO = {  # one line per known file (a path ending in "/" matches a whole folder)
     "samples.csv": "Cleaned CGWB water samples, as used by the dashboard.",
-    "raw/": "CGWB source file for one region (input of offline cleaning).",
+    "raw/": "CGWB source file for one region (input of the offline cleaning step).",
     "scarcity_predictions.csv": "Water scarcity scores per district.",
     "scarcity_mandal_predictions.csv": "Water scarcity scores per mandal.",
     "scarcity_features_district.csv": "Scarcity model inputs per district for this season (loaded into MySQL, predicted live).",

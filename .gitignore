@@ -23,3 +23,6 @@ main.py.before-db
 logs/
 independent.db
 .DS_Store
+
+# Offline build scripts: kept locally, not in the repository
+

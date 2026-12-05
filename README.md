@@ -15,7 +15,6 @@ JALYTICS/
 ├── requirements.txt   # scikit-learn 1.9.1 is required by the .pkl files
 ├── models/            # north/south/west/east_model.pkl (the teammates' water-quality models, unchanged), anomaly.pkl,
 │                      # quality_models.json, north_info.json, scarcity_<region>.pkl, scarcity_info.json
-├──            # offline cleaning, offline training, offline evaluation, offline map preparation, offline scarcity preparation, offline rain preparation (run from the repo root)
 ├── notebooks/         # Scarcity_Model.ipynb (trains the scarcity models); East_India_Random_Forest.ipynb and
 │                      # South_India_TheFinalOne.ipynb (reference notebooks of two teammates' models)
 ├── data/              # samples.csv, scarcity_*.csv, census / districts / groundwater / reservoirs inputs, raw/ (CGWB source CSVs)
@@ -33,8 +32,7 @@ uvicorn main:app --reload            # http://localhost:8000
 
 ### Large input files (not in this repo)
 
-These are too big for git and are listed in `.gitignore`. They are only needed to rebuild the data
-(`offline cleaning`, `offline map preparation`, `offline scarcity preparation`, `offline rain preparation`, the scarcity notebook).
+These are too big for git and are listed in `.gitignore`. They are only needed to rebuild the data offline (see "Offline build steps" below).
 The app itself runs without them. Download each file from https://jalytics.teentechindia.com/data (the `/data` page lists
 every data file, with preview and download) and put it at the same path.
 
@@ -42,10 +40,10 @@ every data file, with preview and download) and put it at the same path.
 |---|---|
 | `data/raw/` (one CGWB CSV per region) | CGWB groundwater quality data |
 | `data/geoBoundaries-IND-ADM3_simplified.geojson` | geoBoundaries India ADM3 (Local Government Directory, 2018, ODbL 1.0) |
-| `data/weather.csv` | NASA POWER (made by `offline scarcity preparation`) |
-| `data/imd_rain_district.csv`, `data/imd_rain_mandal.csv` | IMD gridded rainfall, imdpune.gov.in (made by `offline rain preparation`) |
+| `data/weather.csv` | NASA POWER (prepared offline) |
+| `data/imd_rain_district.csv`, `data/imd_rain_mandal.csv` | IMD gridded rainfall, imdpune.gov.in (prepared offline) |
 
-The download caches `data/imd/` and `data/weather/` are not in git either; the scripts re-create them.
+The download caches `data/imd/` and `data/weather/` are not in git either; the offline build re-creates them.
 
 ## How it works
 
@@ -53,7 +51,7 @@ Everything the server uses is in MySQL (`python load_db.py` fills it): the offic
 
 `GET /api/stream/{state|district|mandal}?state=..&district=..` sends one Server-Sent Event per region as the models score it, then a final `done` event. The UI colours each region as its event arrives. Water quality is predicted live for every region in the stream. The water scarcity score is predicted live on every request: the 4 scarcity models give the dry-season outlook (`predict_proba`) and `main.py` combines it into the 0-100 score (40% monsoon rain, 30% reservoirs, 20% outlook, 10% groundwater), exactly as `notebooks/Scarcity_Model.ipynb` does.
 
-`python offline cleaning` regenerates `data/samples.csv` from the CGWB files in `data/raw/`. District names are mapped to the 2011 district map with `ALIASES` (adds `year` and the extra parameters Fluoride, Nitrate, Arsenic, Iron, Uranium, Chloride; non-numeric readings become empty).
+`data/samples.csv` is built offline from the CGWB files in `data/raw/`. District names are mapped to the 2011 district map with `ALIASES` (adds `year` and the extra parameters Fluoride, Nitrate, Arsenic, Iron, Uranium, Chloride; non-numeric readings become empty).
 Note: Fluoride and Nitrate are empty in the source CSVs, so they show as "no data".
 
 ### Water-quality models
@@ -72,11 +70,11 @@ Four regional Random Forests, made by four different teammates and kept original
 - Each region reports `good_pct`, `moderate_pct`, `poor_pct`; `safe_pct` = 100 - `poor_pct` (within permissible limits).
 - Details are served at `GET /api/model`.
 
-`offline training` retrains the North model (it excludes the South, West, East and North-East states, so it reproduces the saved model exactly: 18,885 rows, 3,816 wells) and the anomaly detector. Rebuild: `python offline cleaning && python offline training && python load_db.py`, then restart the server.
+The North model is retrained offline (it excludes the South, West, East and North-East states, so it reproduces the saved model exactly: 18,885 rows, 3,816 wells) and the anomaly detector. After the data or models change, run `python load_db.py` and restart the server.
 
 #### Full test metrics
 
-`python offline evaluation` rebuilds each author's own test set, checks it against the numbers they reported, and writes the full metrics to `models/quality_models.json` and `models/scarcity_info.json` (also shown in the Models section and served at `GET /api/model`). Scarcity metrics use the notebook's test-period model (trained before 2016, tested 2016-2025), not the saved all-years models.
+The offline evaluation rebuilds each author's own test set, checks it against the numbers they reported, and writes the full metrics to `models/quality_models.json` and `models/scarcity_info.json` (also shown in the Models section and served at `GET /api/model`). Scarcity metrics use the notebook's test-period model (trained before 2016, tested 2016-2025), not the saved all-years models.
 
 Water quality:
 
@@ -148,3 +146,7 @@ Note: the 2011 district map files Telangana's 10 districts under Andhra Pradesh;
 ## Hosting
 
 The live site runs on a home server (Mac mini) behind a Cloudflare tunnel. Files are copied there over SSH, because the server cannot reach GitHub at the moment (a macOS port bug). See section 8 of [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md).
+
+## Offline build steps
+
+The offline build steps (cleaning the raw CGWB files into `data/samples.csv`, building the mandal map, preparing the scarcity inputs, retraining the North model, computing the evaluation metrics) are kept by the team outside this repository. The repository contains everything needed to run the app: `main.py`, `load_db.py`, `models/`, `data/`, `geo/`, `static/` and `notebooks/`.

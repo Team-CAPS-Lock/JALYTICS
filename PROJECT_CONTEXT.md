@@ -52,7 +52,7 @@ the official data unless the viewer turns them on.
 
 ### Repo layout
 
-Run every script from the repo root (for example `python offline cleaning`).
+The offline build steps (cleaning the raw CGWB files into `data/samples.csv`, building the mandal map, preparing the scarcity inputs, retraining the North model, computing the evaluation metrics) are kept by the team outside this repository. The repository contains everything needed to run the app: `main.py`, `load_db.py`, `models/`, `data/`, `geo/`, `static/` and `notebooks/`.
 
 ```
 JALYTICS/
@@ -66,13 +66,6 @@ JALYTICS/
 │   ├── north_info.json     # training info of the North model
 │   ├── scarcity_north/south/west/east.pkl   # the four scarcity Random Forests
 │   └── scarcity_info.json  # scarcity model description (loaded into MySQL)
-├── 
-│   ├── offline cleaning    # data/raw/*.csv -> data/samples.csv (cleaning, district name fixes, uranium units)
-│   ├── offline training      # data/samples.csv -> North model + anomaly detector
-│   ├── offline evaluation  # full test metrics of all 8 models -> models/quality_models.json, scarcity_info.json
-│   ├── offline map preparation    # geoBoundaries ADM3 -> geo/mandals.geojson
-│   ├── offline scarcity preparation    # 641 districts: centre, area, population, CGWB groundwater, NASA POWER weather -> data/
-│   └── offline rain preparation         # IMD gridded rainfall (data/imd/*.grd) -> rain per district and mandal
 ├── notebooks/
 │   ├── Scarcity_Model.ipynb              # trains the 4 scarcity models and saves their inputs
 │   ├── East_India_Random_Forest.ipynb    # reference: teammate's East + North-East model
@@ -113,7 +106,7 @@ https://jalytics.teentechindia.com/data (see README for the original source of e
 
 Simple rules the project follows:
 - The **official data is read-only**. Public submissions go only to the MySQL table `samples`.
-- **Models are trained offline** (notebooks / `offline training`) and saved as `.pkl` files. The server only loads them.
+- **Models are trained offline** (notebooks / the offline training step) and saved as `.pkl` files. The server only loads them.
 - **All data the server uses comes from MySQL**, never from files (`load_db.py` fills it).
 - **Predictions are made live**, on every request, for both water quality and scarcity.
 - **No model or region picker in the UI.** All data loads together, and the server picks the right model for each state.
@@ -139,9 +132,9 @@ nitrate, iron, arsenic, uranium and more).
 
 `East and North East India.csv` used to contain every row about 7 times. The duplicates were removed on 5 December
 2026 (190,555 -> 30,411 rows, 35 MB -> 5.5 MB). `data/samples.csv` is unchanged in content, because
-`offline cleaning` drops duplicates anyway.
+the offline cleaning drops duplicates anyway.
 
-### Cleaning (`offline cleaning`, same rules as `South_India_TheFinalOne.ipynb`)
+### Cleaning (offline step, same rules as `South_India_TheFinalOne.ipynb`)
 
 - Text readings ("BDL" etc.) become missing values
 - Impossible values are removed: pH 0 or below 2.5, negative readings, a reading of exactly 0 for Ca, Mg, Na, hardness
@@ -161,7 +154,7 @@ Result: `data/samples.csv` has **171,513 rows, 28 states / union territories, 20
   Shakti, so a source with them would be the most valuable addition.
 - **Uranium units differ between files (fixed, but confirm with CGWB).** The North file is in mg/L. The South, West/Central
   and East files are in µg/L: Maharashtra's *median* would otherwise be 0.8 mg/L (27× the limit) and Karnataka's
-  maximum 2,429 mg/L. `offline cleaning` divides those by 1000. After the fix, 2.6% of samples are above the 0.03 mg/L
+  maximum 2,429 mg/L. The offline cleaning divides those by 1000. After the fix, 2.6% of samples are above the 0.03 mg/L
   limit, mostly in Punjab and Haryana (known hotspots).
 - **TDS is sparse** (about 1,200 readings).
 - **Map boundaries** are public community data (datameet 2011 districts; mandals from geoBoundaries ADM3, 6,813 sub-districts from the Local Government Directory, 2018), **not
@@ -201,12 +194,12 @@ and every model answers Good / Moderate / Poor. `models/quality_models.json` des
 
 | Model file | Region | Made in | Algorithm | Accuracy / macro F1 / Poor recall |
 |---|---|---|---|---|
-| `models/north_model.pkl` | North India | `offline training` (method of the South notebook; excludes the South, West, East and North-East states, so it reproduces the saved model exactly: 18,885 rows, 3,816 wells) | Random Forest, 300 trees | 0.828 / 0.829 / 0.935 |
+| `models/north_model.pkl` | North India | offline training (method of the South notebook; excludes the South, West, East and North-East states, so it reproduces the saved model exactly: 18,885 rows, 3,816 wells) | Random Forest, 300 trees | 0.828 / 0.829 / 0.935 |
 | `models/south_model.pkl` | South India | `notebooks/South_India_TheFinalOne.ipynb` | Random Forest, 300 trees | 0.879 / 0.867 / 0.904 |
 | `models/west_model.pkl` | West + Central India (8 states / UTs) | West + Central India Random Forest notebook (teammate's, not in the repo) | Random Forest, 300 trees | 0.897 / 0.89 / 0.92 |
 | `models/east_model.pkl` | East + North-East India | `notebooks/East_India_Random_Forest.ipynb` | Random Forest, 300 trees | 0.889 / 0.84 / 0.89 |
 | `models/scarcity_<region>.pkl` | North, South, West + Central, East | `notebooks/Scarcity_Model.ipynb` | Random Forest, 300 trees each | see section 9 |
-| `models/anomaly.pkl` | All India | `offline training` | Isolation Forest | no accuracy (no anomaly labels); flags about 5% as unusual |
+| `models/anomaly.pkl` | All India | offline training | Isolation Forest | no accuracy (no anomaly labels); flags about 5% as unusual |
 
 - "Poor recall" is the most important number for drinking water: the share of truly unsafe samples the model catches.
 - For every model, **EC is the most important input** (about 0.6), then sodium.
@@ -215,7 +208,7 @@ and every model answers Good / Moderate / Poor. `models/quality_models.json` des
 
 ### Full evaluation metrics (all 8 models)
 
-`offline evaluation` rebuilds **each author's own test set** (their own split and cleaning) and first checks that it reproduces the numbers they reported, then computes the full metrics. Results are stored in `models/quality_models.json` (per region: `metrics` and `confusion`) and `models/scarcity_info.json` (`results[].metrics`, `results[].confusion`) and shown in the Models section of the dashboard (`GET /api/model`). The models are not re-saved.
+The offline evaluation rebuilds **each author's own test set** (their own split and cleaning) and first checks that it reproduces the numbers they reported, then computes the full metrics. Results are stored in `models/quality_models.json` (per region: `metrics` and `confusion`) and `models/scarcity_info.json` (`results[].metrics`, `results[].confusion`) and shown in the Models section of the dashboard (`GET /api/model`). The models are not re-saved.
 
 Scarcity metrics come from the notebook's **test-period model** (trained on monsoon years before 2016, tested on 2016-2025), not from the saved all-years `scarcity_*.pkl`, which have seen every year and cannot be tested honestly.
 
@@ -268,14 +261,11 @@ Observations:
 - Suggested order: first a Random Forest forecaster that uses each well's recent history, then try an LSTM only if
   it clearly beats that. See also section 9, where the time-series data is richer.
 
-### Retraining (from the repo root)
+### Retraining
+
+The offline steps (cleaning `data/raw/*.csv` into `data/samples.csv`, retraining the North model and anomaly detector, recomputing the metrics of all 8 models, preparing district population and weather) are kept by the team outside this repository. Then:
 
 ```bash
-python offline cleaning     # rebuild data/samples.csv from data/raw/*.csv
-python offline training       # retrain the North model + anomaly detector
-python offline evaluation   # recompute the metrics of all 8 models (writes the two JSON files in models/)
-python offline scarcity preparation     # district population + weather (downloads are cached in data/weather/)
-# then run notebooks/Scarcity_Model.ipynb top to bottom (writes models/scarcity_*.pkl, scarcity_info.json and the data/scarcity_*.csv files)
 python load_db.py                   # reload MySQL, then restart the server
 ```
 
@@ -459,7 +449,7 @@ The score is computed in `main.py` on every request (`scarcity_score()`), with t
 
 | Indicator | Weight | 0 = no stress | 1 = severe | Source |
 |---|---|---|---|---|
-| Monsoon rain vs normal | 40% | normal or above | −60% or worse | IMD 0.25° gridded rainfall, per district / mandal (`offline rain preparation`) |
+| Monsoon rain vs normal | 40% | normal or above | −60% or worse | IMD 0.25° gridded rainfall, per district / mandal (prepared offline) |
 | Reservoir storage vs normal | 30% | normal or above | −60% or worse | CWC bulletin, 8 Oct 2026, by state (`data/reservoirs_2026.csv`) |
 | Dry-season drought outlook | 20% | 0% | 100% | Random Forest per region (`notebooks/Scarcity_Model.ipynb`, steps 1–6) |
 | Groundwater stress | 10% | stage of extraction ≤ 60% | ≥ 100% (over-exploited) | CGWB 2025 |
@@ -544,7 +534,7 @@ under-counted: our "normal" is 2000–2025 (IMD uses 1971–2020), and the real-
 2. **Groundwater levels:** CGWB / India-WRIS wells; they would show this year's fall (Telangana's 3 m drop), which
    the stage of extraction does not
 3. **Northeast rainfall normals:** use IMD's 1971–2020 normals instead of our 2000–2025 average
-4. **Update every October:** run `data/imd/fetch_imd.sh`, `offline rain preparation`, `offline scarcity preparation`, update
+4. **Update every October:** run `data/imd/fetch_imd.sh`, the offline rain and scarcity data steps, update
    `data/reservoirs_2026.csv`, re-run the notebook, then `python load_db.py`
 
 ---

@@ -4,7 +4,7 @@ Run it once after setting up MySQL, and again whenever data/samples.csv, the sca
     python load_db.py        (uses DATABASE_URL, like main.py)
 
 Tables (each one is replaced on every run):
-- official_samples:   CGWB groundwater samples (data/samples.csv, made by offline cleaning)
+- official_samples:   CGWB groundwater samples (data/samples.csv, built offline from the CGWB files)
 - scarcity_features_district: scarcity model inputs per district for 2026, with the reservoir figure of its state
                               (data/scarcity_features_district.csv, saved by notebooks/Scarcity_Model.ipynb)
 - scarcity_features_mandal:   each mandal's own monsoon rain vs normal (data/scarcity_features_mandal.csv)
