@@ -292,15 +292,15 @@ function renderHero(regions) {
     unusual += r.anomalies;
   }
   const share = total => samples ? (total / samples).toFixed(1) : '–';
-  if (samples) byId('k-safe').innerHTML = `<b>${share(safe)}%</b> of samples are within BIS limits`;
-  else byId('k-safe').innerHTML = '<b>–</b> waiting for results';
+  byId('k-safe').innerHTML = samples ? `<b>${share(safe)}%</b> of samples are within BIS limits` : '<b>–</b> waiting for results';
+  byId('k-in').textContent = samples ? share(safe) + '%' : '–'; byId('k-out').textContent = samples ? share(split.poor) + '%' : '–';
+  byId('k-in').closest('.quality').style.setProperty('--poor', samples ? share(split.poor) + '%' : '0%');   // bracket over the bar
   for (const name of Object.keys(split)) {
     byId('b-' + name).style.width = samples ? share(split[name]) + '%' : '0%';
     byId('b-' + name + '-t').textContent = samples ? share(split[name]) + '%' : '';
     byId('k-' + name).textContent = samples ? share(split[name]) + '%' : '–';
   }
-  byId('k-regions').textContent = regions.length;
-  byId('k-samples').textContent = number(samples);
+  byId('k-regions').textContent = regions.length; byId('k-samples').textContent = number(samples);
   byId('k-unusual').textContent = number(unusual);
 }
 
@@ -360,12 +360,12 @@ function renderScarcity() {
   }
   const average = total / list.length;
   byId('s-avg').textContent = average.toFixed(1);   // a score out of 100
-  byId('s-marker').style.left = average + '%';      // position on the 0-100 scale under the headline
+  byId('s-marker').style.left = average + '%'; byId('s-marker').dataset.v = average.toFixed(0);      // position on the 0-100 scale under the headline
   byId('s-high').textContent = `${high} of ${list.length}`;
   byId('s-high-label').textContent = (path.length > 1 ? 'mandals' : 'districts') + ' severe (≥ 75)';
   // The list from the API is already sorted, highest risk first
   byId('s-title').textContent = path.length > 1 ? 'Mandals most at risk' : 'Districts most at risk';
-  if (district) byId('s-season').textContent = 'dry season ' + district.season.replace('-', '–');
+  if (district) byId('s-season').textContent = district.season.replace('-', '–');
   const d0 = path.length > 1 && district ? district : list[0];
   // Why the top district scores high, in a few numbers
   let why = `${d0.district}: monsoon ${d0.monsoon_vs_normal_pct}%`;

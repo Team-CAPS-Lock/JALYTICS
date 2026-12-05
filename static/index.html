@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Jalytics · Drinking Water Quality · Ministry of Jal Shakti</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=2026-12-05g">
+  <link rel="stylesheet" href="style.css?v=2026-12-05h">
 </head>
 <body data-metric="safe">
   <header>
@@ -48,19 +48,31 @@
       <div class="quality">
         <h2 id="k-safe"></h2>
         <small class="lbl">Share of samples by water quality</small>
+        <div class="brk"><span class="in"><em>Within limits <b id="k-in">–</b></em></span><span class="out"><em>Above limit <b id="k-out">–</b></em></span></div>
         <div class="split">
           <i id="b-good"><span id="b-good-t"></span></i><i id="b-moderate"><span id="b-moderate-t"></span></i><i id="b-poor"><span id="b-poor-t"></span></i>
         </div>
-        <p class="key"><span class="good">Good <b id="k-good">–</b></span> <span class="moderate">Moderate <b id="k-moderate">–</b></span>
-          <span class="poor">Poor <b id="k-poor">–</b></span></p>
-        <p class="facts"><span><b id="k-samples">–</b> samples in <b id="k-regions">–</b> regions</span>
-          <span>worst parameter <b id="k-worst">–</b></span> <span><b id="k-unusual">–</b> unusual samples</span></p>
+        <ul class="key">
+          <li class="good"><i class="c1"></i><b>Good <span id="k-good">–</span></b><span>all readings within the acceptable limit</span></li>
+          <li class="moderate"><i class="c3"></i><b>Moderate <span id="k-moderate">–</span></b><span>within the permissible limit</span></li>
+          <li class="poor"><i class="c4"></i><b>Poor <span id="k-poor">–</span></b><span>at least one reading above the permissible limit</span></li>
+        </ul>
+        <div class="facts">
+          <div><small>Samples</small><b id="k-samples">–</b></div>
+          <div><small>Regions</small><b id="k-regions">–</b></div>
+          <div><small>Worst parameter</small><span><b id="k-worst">–</b> <small class="u">over limit</small></span></div>
+          <div><small>Unusual samples</small><b id="k-unusual">–</b></div>
+        </div>
       </div>
 
       <div class="scarcity">
         <h2><b id="s-avg">–</b> average scarcity score out of 100</h2>
         <div class="scale"><i id="s-marker"></i></div>
-        <p class="facts"><span><b id="s-high">–</b> <span id="s-high-label">districts severe (≥ 75)</span></span> <span id="s-season">coming dry season</span></p>
+        <div class="ticks"><span>Low &lt; 25</span><span>Moderate</span><span>High</span><span>Severe 75+</span></div>
+        <div class="facts two">
+          <div><small id="s-high-label">districts severe (≥ 75)</small><b id="s-high">–</b></div>
+          <div><small>Dry season</small><b id="s-season">–</b></div>
+        </div>
         <h3 id="s-title">Most at risk</h3>
         <ol id="s-top"></ol>
         <p id="s-why"></p>
@@ -107,6 +119,6 @@
   </main>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=2026-12-05g"></script>
+  <script src="app.js?v=2026-12-05h"></script>
 </body>
 </html>
