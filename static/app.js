@@ -462,26 +462,22 @@ async function loadLists() {
 
 // ---------- Models and evaluation ----------
 
-// One table: rows are the metric names (in the order the API sends them), columns are the four regions
-function metricTable(items) {
+// One table: the four evaluation metrics as rows, the four regions as columns. Each row is [label, API key, fallback key].
+function metricTable(items, keys) {
   const head = items.map(m => `<th title="${escapeHtml(m.note)}">${m.title}</th>`).join('');
-  let rows = '';
-  for (const name of Object.keys(items[0].metrics)) {
-    const cells = items.map(m => `<td>${m.metrics[name]}</td>`).join('');
-    rows += `<tr><th>${escapeHtml(name)}</th>${cells}</tr>`;
-  }
+  const rows = keys.map(([label, key, alt]) => `<tr><th>${label}</th>${items.map(m => `<td>${m.metrics[key] ?? m.metrics[alt] ?? '–'}</td>`).join('')}</tr>`).join('');
   return `<table><tr><th>Metric</th>${head}</tr>${rows}</table>`;
 }
 
 function renderModels(models) {
   const { inputs, classes, regions } = models.quality;
-  const quality = Object.entries(regions).map(([id, m]) => ({ title: id, note: m.trained_on, metrics: m.metrics || { 'Test accuracy': m.test_accuracy, 'Macro F1': m.macro_f1, 'Poor recall': m.poor_recall } }));
+  const quality = Object.entries(regions).map(([id, m]) => ({ title: id, note: m.trained_on, metrics: m.metrics || { Accuracy: m.test_accuracy, 'F1 (macro)': m.macro_f1, 'Recall (macro)': m.poor_recall } }));
   const scarcity = models.scarcity.results.map(r => ({ title: r.region, note: 'scarcity model', metrics: r.metrics || { Accuracy: r['model accuracy'], Recall: r['model recall'], 'ROC AUC': r['model AUC'] } }));
   const aucs = models.scarcity.results.map(r => r['model AUC']);
   byId('model-inputs').textContent = `Random Forest per region: ${inputs.join(', ')} → ${classes.join(' / ')}`;
-  byId('model-quality').innerHTML = metricTable(quality);
+  byId('model-quality').innerHTML = metricTable(quality, [['Accuracy', 'Accuracy'], ['Precision', 'Precision (macro)'], ['Recall', 'Recall (macro)'], ['F1', 'F1 (macro)']]) + `<small>Precision, recall and F1 are macro averages over ${classes.join(' / ')}</small>`;
   byId('model-scarcity-line').textContent = `Scarcity outlook: Random Forest, AUC ${Math.min(...aucs)}–${Math.max(...aucs)}`;
-  byId('model-scarcity').innerHTML = metricTable(scarcity);
+  byId('model-scarcity').innerHTML = metricTable(scarcity, [['Accuracy', 'Accuracy'], ['Precision', 'Precision'], ['Recall', 'Recall'], ['F1', 'F1']]);
 }
 
 // ---------- Independent samples ----------
@@ -538,10 +534,14 @@ async function submit(samples) {
 
 async function loadRecent() {
   const rows = await (await fetch('/api/independent?limit=20')).json();
-  byId('recent').innerHTML = rows.map(r => `<tr>
-    <td>${escapeHtml(r.created_at.slice(0, 10))}</td>
-    <td>${escapeHtml(r.mandal)}, ${escapeHtml(r.district)}</td>
-    <td>${r.ph ?? '–'}</td><td>${r.Solids ?? '–'}</td></tr>`).join('');
+  const mg = [['Na', 'Sodium'], ['HCO₃', 'Bicarbonate'], ['Hardness', 'Hardness'], ['TDS', 'Solids'], ['SO₄', 'Sulfate'], ['Cl', 'Chloride']];
+  const has = v => v != null && v !== '';
+  byId('recent').innerHTML = rows.map(r => {
+    const rest = mg.filter(f => has(r[f[1]])).map(f => `${f[0]} ${r[f[1]]}`).join(' · ');
+    const parts = [has(r.ph) && `pH ${r.ph}`, has(r.Conductivity) && `EC ${r.Conductivity} µS/cm`, rest && `${rest} mg/L`].filter(Boolean);
+    const place = [r.mandal, r.district, r.state].filter(Boolean).map(escapeHtml).join(', ');
+    return `<li><b>${escapeHtml(r.created_at.slice(0, 10))}</b> ${place}<br><span>${parts.join(' · ')}</span></li>`;
+  }).join('');
 }
 
 byId('one').onsubmit = async event => {
