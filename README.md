@@ -47,7 +47,8 @@ The download caches `data/imd/` and `data/weather/` are not in git either; the o
 
 ## How it works
 
-Everything the server uses is in MySQL (`python load_db.py` fills it): the official samples, the two scarcity feature tables and the scarcity model description. Independent tests are in their own table, `samples`.
+
+Everything the server uses is in MySQL with library SQLAlchemy (`python load_db.py` fills it): the official samples, the two scarcity feature tables and the scarcity model description. Independent tests are in their own table, `samples`.
 
 `GET /api/stream/{state|district|mandal}?state=..&district=..` sends one Server-Sent Event per region as the models score it, then a final `done` event. The UI colours each region as its event arrives. Water quality is predicted live for every region in the stream. The water scarcity score is predicted live on every request: the 4 scarcity models give the dry-season outlook (`predict_proba`) and `main.py` combines it into the 0-100 score (40% monsoon rain, 30% reservoirs, 20% outlook, 10% groundwater), exactly as `notebooks/Scarcity_Model.ipynb` does.
 
