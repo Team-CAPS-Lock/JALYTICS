@@ -230,7 +230,7 @@ async def no_stale_pages(request, call_next):
     costs only a short "not modified" reply, thanks to its ETag)."""
     response = await call_next(request)
     path = request.url.path
-    if path == "/" or path.endswith((".html", ".js", ".css", ".geojson")):
+    if path.endswith(("/", ".html", ".js", ".css", ".geojson")):  # "/" is a page too
         response.headers["Cache-Control"] = "no-cache"
     return response
 
