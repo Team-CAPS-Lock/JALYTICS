@@ -25,7 +25,38 @@
       "model recall": 0.764,
       "model AUC": 0.92,
       "simple rule accuracy": 0.896,
-      "simple rule recall": 0.56
+      "simple rule recall": 0.56,
+      "metrics": {
+        "Test rows": 1490,
+        "Accuracy": 0.864,
+        "Balanced accuracy": 0.821,
+        "Precision": 0.48,
+        "Recall": 0.764,
+        "Specificity": 0.878,
+        "F1": 0.59,
+        "ROC AUC": 0.92,
+        "PR AUC": 0.561,
+        "Cohen's kappa": 0.513,
+        "MCC": 0.533,
+        "Brier score": 0.091,
+        "Log loss": 0.28
+      },
+      "confusion": {
+        "labels": [
+          "No drought",
+          "Drought"
+        ],
+        "matrix": [
+          [
+            1141,
+            158
+          ],
+          [
+            45,
+            146
+          ]
+        ]
+      }
     },
     {
       "region": "south",
@@ -36,7 +67,38 @@
       "model recall": 0.724,
       "model AUC": 0.885,
       "simple rule accuracy": 0.856,
-      "simple rule recall": 0.671
+      "simple rule recall": 0.671,
+      "metrics": {
+        "Test rows": 970,
+        "Accuracy": 0.832,
+        "Balanced accuracy": 0.796,
+        "Precision": 0.647,
+        "Recall": 0.724,
+        "Specificity": 0.868,
+        "F1": 0.683,
+        "ROC AUC": 0.885,
+        "PR AUC": 0.73,
+        "Cohen's kappa": 0.57,
+        "MCC": 0.571,
+        "Brier score": 0.12,
+        "Log loss": 0.377
+      },
+      "confusion": {
+        "labels": [
+          "No drought",
+          "Drought"
+        ],
+        "matrix": [
+          [
+            631,
+            96
+          ],
+          [
+            67,
+            176
+          ]
+        ]
+      }
     },
     {
       "region": "west",
@@ -47,7 +109,38 @@
       "model recall": 0.883,
       "model AUC": 0.968,
       "simple rule accuracy": 0.94,
-      "simple rule recall": 0.739
+      "simple rule recall": 0.739,
+      "metrics": {
+        "Test rows": 1613,
+        "Accuracy": 0.923,
+        "Balanced accuracy": 0.906,
+        "Precision": 0.664,
+        "Recall": 0.883,
+        "Specificity": 0.929,
+        "F1": 0.758,
+        "ROC AUC": 0.968,
+        "PR AUC": 0.85,
+        "Cohen's kappa": 0.713,
+        "MCC": 0.723,
+        "Brier score": 0.052,
+        "Log loss": 0.171
+      },
+      "confusion": {
+        "labels": [
+          "No drought",
+          "Drought"
+        ],
+        "matrix": [
+          [
+            1292,
+            99
+          ],
+          [
+            26,
+            196
+          ]
+        ]
+      }
     },
     {
       "region": "east",
@@ -58,7 +151,38 @@
       "model recall": 0.816,
       "model AUC": 0.967,
       "simple rule accuracy": 0.928,
-      "simple rule recall": 0.793
+      "simple rule recall": 0.793,
+      "metrics": {
+        "Test rows": 1804,
+        "Accuracy": 0.925,
+        "Balanced accuracy": 0.876,
+        "Precision": 0.577,
+        "Recall": 0.816,
+        "Specificity": 0.936,
+        "F1": 0.676,
+        "ROC AUC": 0.967,
+        "PR AUC": 0.752,
+        "Cohen's kappa": 0.635,
+        "MCC": 0.647,
+        "Brier score": 0.053,
+        "Log loss": 0.182
+      },
+      "confusion": {
+        "labels": [
+          "No drought",
+          "Drought"
+        ],
+        "matrix": [
+          [
+            1526,
+            104
+          ],
+          [
+            32,
+            142
+          ]
+        ]
+      }
     }
   ]
 }

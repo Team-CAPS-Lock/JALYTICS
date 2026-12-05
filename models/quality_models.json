@@ -1,6 +1,15 @@
 {
-  "inputs": ["ph", "Conductivity", "Sodium", "Bicarbonate"],
-  "classes": ["Good", "Moderate", "Poor"],
+  "inputs": [
+    "ph",
+    "Conductivity",
+    "Sodium",
+    "Bicarbonate"
+  ],
+  "classes": [
+    "Good",
+    "Moderate",
+    "Poor"
+  ],
   "label": "Good: within BIS IS 10500 acceptable limits (hardness, Ca, Mg, sulphate, chloride). Poor: beyond the permissible limits. Moderate: in between.",
   "method": "Four regional Random Forests, each made by a different teammate with their own choices and kept exactly as made. main.py only gives each one the same four readings under its own column names and reports Good / Moderate / Poor.",
   "regions": {
@@ -8,45 +17,296 @@
       "name": "North India",
       "file": "models/north_model.pkl",
       "made_by": "offline training (notebook TheFinalOne method)",
-      "states": ["punjab", "haryana", "uttar pradesh", "jammu & kashmir", "himachal pradesh", "nct of delhi", "uttarakhand", "chandigarh"],
+      "states": [
+        "punjab",
+        "haryana",
+        "uttar pradesh",
+        "jammu & kashmir",
+        "himachal pradesh",
+        "nct of delhi",
+        "uttarakhand",
+        "chandigarh"
+      ],
       "trained_on": "18,885 samples from 3,816 wells: Chandigarh, Haryana, Himachal Pradesh, Jammu & Kashmir, NCT of Delhi, Punjab, Uttar Pradesh, Uttarakhand",
-      "model_inputs": ["ph", "Conductivity", "Sodium", "Bicarbonate"],
+      "model_inputs": [
+        "ph",
+        "Conductivity",
+        "Sodium",
+        "Bicarbonate"
+      ],
       "test_accuracy": 0.828,
       "macro_f1": 0.829,
-      "poor_recall": 0.935
+      "poor_recall": 0.935,
+      "metrics": {
+        "Test samples": 3720,
+        "Accuracy": 0.828,
+        "Balanced accuracy": 0.857,
+        "Precision (macro)": 0.811,
+        "Recall (macro)": 0.857,
+        "F1 (macro)": 0.829,
+        "Precision (weighted)": 0.836,
+        "Recall (weighted)": 0.828,
+        "F1 (weighted)": 0.828,
+        "Precision · Good": 0.762,
+        "Recall · Good": 0.855,
+        "F1 · Good": 0.806,
+        "Precision · Moderate": 0.893,
+        "Recall · Moderate": 0.779,
+        "F1 · Moderate": 0.833,
+        "Precision · Poor": 0.777,
+        "Recall · Poor": 0.935,
+        "F1 · Poor": 0.849,
+        "Cohen's kappa": 0.72,
+        "MCC": 0.725,
+        "ROC AUC (OvR)": 0.956,
+        "Log loss": 0.395
+      },
+      "confusion": {
+        "labels": [
+          "Good",
+          "Moderate",
+          "Poor"
+        ],
+        "matrix": [
+          [
+            889,
+            149,
+            2
+          ],
+          [
+            276,
+            1583,
+            172
+          ],
+          [
+            2,
+            40,
+            607
+          ]
+        ]
+      }
     },
     "south": {
       "name": "South India",
       "file": "models/south_model.pkl",
       "made_by": "notebooks/South_India_TheFinalOne.ipynb",
-      "states": ["andhra pradesh", "telangana", "karnataka", "kerala", "tamil nadu", "puducherry"],
+      "states": [
+        "andhra pradesh",
+        "telangana",
+        "karnataka",
+        "kerala",
+        "tamil nadu",
+        "puducherry"
+      ],
       "trained_on": "26,325 samples: Andhra Pradesh, Karnataka, Kerala, Tamil Nadu, Telangana",
-      "model_inputs": ["Potential of Hydrogen (pH)", "Electric Conductivity (μS/cm)", "Sodium (mg/L)", "Bicarbonate (mg/L)"],
+      "model_inputs": [
+        "Potential of Hydrogen (pH)",
+        "Electric Conductivity (μS/cm)",
+        "Sodium (mg/L)",
+        "Bicarbonate (mg/L)"
+      ],
       "test_accuracy": 0.879,
       "macro_f1": 0.867,
-      "poor_recall": 0.904
+      "poor_recall": 0.904,
+      "metrics": {
+        "Test samples": 5491,
+        "Accuracy": 0.879,
+        "Balanced accuracy": 0.889,
+        "Precision (macro)": 0.852,
+        "Recall (macro)": 0.889,
+        "F1 (macro)": 0.867,
+        "Precision (weighted)": 0.885,
+        "Recall (weighted)": 0.879,
+        "F1 (weighted)": 0.881,
+        "Precision · Good": 0.912,
+        "Recall · Good": 0.911,
+        "F1 · Good": 0.912,
+        "Precision · Moderate": 0.91,
+        "Recall · Moderate": 0.852,
+        "F1 · Moderate": 0.88,
+        "Precision · Poor": 0.732,
+        "Recall · Poor": 0.904,
+        "F1 · Poor": 0.809,
+        "Cohen's kappa": 0.802,
+        "MCC": 0.804,
+        "ROC AUC (OvR)": 0.972,
+        "Log loss": 0.308
+      },
+      "confusion": {
+        "labels": [
+          "Good",
+          "Moderate",
+          "Poor"
+        ],
+        "matrix": [
+          [
+            1705,
+            164,
+            3
+          ],
+          [
+            161,
+            2410,
+            258
+          ],
+          [
+            3,
+            73,
+            714
+          ]
+        ]
+      }
     },
     "west": {
       "name": "West + Central India",
       "file": "models/west_model.pkl",
       "made_by": "notebook West_Central_India_Random_Forest.ipynb",
-      "states": ["gujarat", "maharashtra", "rajasthan", "dadara & nagar havelli", "goa", "daman & diu", "madhya pradesh", "chhattisgarh"],
+      "states": [
+        "gujarat",
+        "maharashtra",
+        "rajasthan",
+        "dadara & nagar havelli",
+        "goa",
+        "daman & diu",
+        "madhya pradesh",
+        "chhattisgarh"
+      ],
       "trained_on": "58,282 samples from 7,355 wells: West and Central India",
-      "model_inputs": ["pH", "EC", "Sodium", "Bicarbonate"],
+      "model_inputs": [
+        "pH",
+        "EC",
+        "Sodium",
+        "Bicarbonate"
+      ],
       "test_accuracy": 0.897,
       "macro_f1": 0.89,
-      "poor_recall": 0.92
+      "poor_recall": 0.92,
+      "metrics": {
+        "Test samples": 11506,
+        "Accuracy": 0.897,
+        "Balanced accuracy": 0.908,
+        "Precision (macro)": 0.871,
+        "Recall (macro)": 0.908,
+        "F1 (macro)": 0.888,
+        "Precision (weighted)": 0.901,
+        "Recall (weighted)": 0.897,
+        "F1 (weighted)": 0.897,
+        "Precision · Good": 0.869,
+        "Recall · Good": 0.93,
+        "F1 · Good": 0.898,
+        "Precision · Moderate": 0.943,
+        "Recall · Moderate": 0.876,
+        "F1 · Moderate": 0.908,
+        "Precision · Poor": 0.803,
+        "Recall · Poor": 0.918,
+        "F1 · Poor": 0.857,
+        "Cohen's kappa": 0.823,
+        "MCC": 0.825,
+        "ROC AUC (OvR)": 0.977,
+        "Log loss": 0.292
+      },
+      "confusion": {
+        "labels": [
+          "Good",
+          "Moderate",
+          "Poor"
+        ],
+        "matrix": [
+          [
+            2799,
+            208,
+            4
+          ],
+          [
+            421,
+            5842,
+            408
+          ],
+          [
+            2,
+            147,
+            1675
+          ]
+        ]
+      }
     },
     "east": {
       "name": "East + North-East India",
       "file": "models/east_model.pkl",
       "made_by": "notebooks/East_India_Random_Forest.ipynb",
-      "states": ["odisha", "west bengal", "bihar", "jharkhand", "assam", "tripura", "meghalaya", "arunachal pradesh", "arunanchal pradesh", "nagaland", "manipur", "mizoram", "sikkim"],
+      "states": [
+        "odisha",
+        "west bengal",
+        "bihar",
+        "jharkhand",
+        "assam",
+        "tripura",
+        "meghalaya",
+        "arunachal pradesh",
+        "arunanchal pradesh",
+        "nagaland",
+        "manipur",
+        "mizoram",
+        "sikkim"
+      ],
       "trained_on": "14,859 samples from 4,444 wells: East and North-East India",
-      "model_inputs": ["pH", "EC", "Sodium", "Bicarbonate"],
+      "model_inputs": [
+        "pH",
+        "EC",
+        "Sodium",
+        "Bicarbonate"
+      ],
       "test_accuracy": 0.889,
       "macro_f1": 0.84,
-      "poor_recall": 0.89
+      "poor_recall": 0.89,
+      "metrics": {
+        "Test samples": 2903,
+        "Accuracy": 0.889,
+        "Balanced accuracy": 0.887,
+        "Precision (macro)": 0.808,
+        "Recall (macro)": 0.887,
+        "F1 (macro)": 0.84,
+        "Precision (weighted)": 0.894,
+        "Recall (weighted)": 0.889,
+        "F1 (weighted)": 0.891,
+        "Precision · Good": 0.933,
+        "Recall · Good": 0.903,
+        "F1 · Good": 0.918,
+        "Precision · Moderate": 0.854,
+        "Recall · Moderate": 0.869,
+        "F1 · Moderate": 0.861,
+        "Precision · Poor": 0.637,
+        "Recall · Poor": 0.888,
+        "F1 · Poor": 0.742,
+        "Cohen's kappa": 0.787,
+        "MCC": 0.787,
+        "ROC AUC (OvR)": 0.969,
+        "Log loss": 0.307
+      },
+      "confusion": {
+        "labels": [
+          "Good",
+          "Moderate",
+          "Poor"
+        ],
+        "matrix": [
+          [
+            1524,
+            157,
+            6
+          ],
+          [
+            109,
+            979,
+            39
+          ],
+          [
+            0,
+            10,
+            79
+          ]
+        ]
+      }
     }
   }
 }

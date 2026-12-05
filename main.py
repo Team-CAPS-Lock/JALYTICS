@@ -14,6 +14,7 @@ import html
 import json
 import os
 import urllib.parse
+import warnings
 from typing import Literal
 
 import joblib
@@ -23,8 +24,13 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ConfigDict, Field, create_model
+from sklearn.exceptions import InconsistentVersionWarning
 from sqlalchemy import Column, DateTime, Float, Integer, MetaData, String, Table, create_engine, func, insert, select
 from sqlalchemy.exc import NoSuchTableError
+
+# The saved models were pickled with scikit-learn 1.9.0 and are kept byte-for-byte as their authors made them (not
+# re-saved), so loading them under 1.9.1 warns once per tree model. Only that one category is silenced.
+warnings.filterwarnings("ignore", category=InconsistentVersionWarning)
 
 # Water-quality models: one per region, each as its author made it. quality_models.json describes them all.
 QUALITY_INFO = json.load(open("models/quality_models.json", encoding="utf-8"))
@@ -58,6 +64,14 @@ MAX_UPLOAD = 10_000
 REGIONS = QUALITY_INFO["regions"]
 MODELS = {name: joblib.load(r["file"]) for name, r in REGIONS.items()}
 anomaly = joblib.load("models/anomaly.pkl")   # Isolation Forest: -1 = unusual sample
+
+
+def unusual_samples(x: pd.DataFrame) -> np.ndarray:
+    """True for samples the Isolation Forest flags. It was fitted on log1p of the 4 inputs, with these column names.
+    Readings are clipped at 0 first (negative values are not physical and would make log1p NaN); x is already
+    median-filled, and fillna(0) below only guards against a column with no median at all."""
+    inputs = pd.DataFrame(x.to_numpy(dtype=float), columns=list(anomaly.feature_names_in_), index=x.index)
+    return anomaly.predict(np.log1p(inputs.clip(lower=0).fillna(0))) == -1
 
 
 def region(state) -> str:
@@ -306,7 +320,9 @@ def limits():
 
 @app.get("/api/years")
 def years():
-    return sorted(int(y) for (y,) in query(select(official_table.c.year).distinct()))
+    official = {int(y) for (y,) in query(select(official_table.c.year).distinct())}
+    own = {int(y) for (y,) in query(select(func.year(samples_table.c.created_at)).distinct()) if y is not None}
+    return sorted(official | own)  # official sample years plus the years of independent samples
 
 
 @app.get("/api/independent")
@@ -328,7 +344,7 @@ async def stream(level: Literal["state", "district", "mandal"],
         for _, g in df.groupby(df[level].astype(str).str.strip().str.casefold()):
             x = g[MODEL_INPUTS].astype(float).fillna(MEDIANS)
             classes = await asyncio.to_thread(predict, x, g["state"])  # one region per call
-            unusual = anomaly.predict(np.log1p(x)) == -1
+            unusual = unusual_samples(x)
             share = pd.Series(classes).value_counts(normalize=True)
             share = {c: round(float(share.get(c, 0)) * 100, 1) for c in ("Good", "Moderate", "Poor")}
             tds, cond = num(g["Solids"].mean()), num(g["Conductivity"].mean())

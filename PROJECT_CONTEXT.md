@@ -69,6 +69,7 @@ JALYTICS/
 ├── 
 │   ├── offline cleaning    # data/raw/*.csv -> data/samples.csv (cleaning, district name fixes, uranium units)
 │   ├── offline training      # data/samples.csv -> North model + anomaly detector
+│   ├── offline evaluation  # full test metrics of all 8 models -> models/quality_models.json, scarcity_info.json
 │   ├── offline map preparation    # geoBoundaries ADM3 -> geo/mandals.geojson
 │   ├── offline scarcity preparation    # 641 districts: centre, area, population, CGWB groundwater, NASA POWER weather -> data/
 │   └── offline rain preparation         # IMD gridded rainfall (data/imd/*.grd) -> rain per district and mandal
@@ -200,17 +201,54 @@ and every model answers Good / Moderate / Poor. `models/quality_models.json` des
 
 | Model file | Region | Made in | Algorithm | Accuracy / macro F1 / Poor recall |
 |---|---|---|---|---|
-| `models/north_model.pkl` | North India | `offline training` (method of the South notebook) | Random Forest, 300 trees | 0.828 / 0.829 / 0.935 |
+| `models/north_model.pkl` | North India | `offline training` (method of the South notebook; excludes the South, West, East and North-East states, so it reproduces the saved model exactly: 18,885 rows, 3,816 wells) | Random Forest, 300 trees | 0.828 / 0.829 / 0.935 |
 | `models/south_model.pkl` | South India | `notebooks/South_India_TheFinalOne.ipynb` | Random Forest, 300 trees | 0.879 / 0.867 / 0.904 |
 | `models/west_model.pkl` | West + Central India (8 states / UTs) | West + Central India Random Forest notebook (teammate's, not in the repo) | Random Forest, 300 trees | 0.897 / 0.89 / 0.92 |
 | `models/east_model.pkl` | East + North-East India | `notebooks/East_India_Random_Forest.ipynb` | Random Forest, 300 trees | 0.889 / 0.84 / 0.89 |
 | `models/scarcity_<region>.pkl` | North, South, West + Central, East | `notebooks/Scarcity_Model.ipynb` | Random Forest, 300 trees each | see section 9 |
-| `models/anomaly.pkl` | All India | `offline training` | Isolation Forest | flags about 4-5% of samples as unusual |
+| `models/anomaly.pkl` | All India | `offline training` | Isolation Forest | no accuracy (no anomaly labels); flags about 5% as unusual |
 
 - "Poor recall" is the most important number for drinking water: the share of truly unsafe samples the model catches.
 - For every model, **EC is the most important input** (about 0.6), then sodium.
 - The chloride-class model (Priyanshu's Logistic Regression, old `api/`) was **removed from the app**. The Chloride
   reading and its BIS limit are still shown (a limit breach, not a model).
+
+### Full evaluation metrics (all 8 models)
+
+`offline evaluation` rebuilds **each author's own test set** (their own split and cleaning) and first checks that it reproduces the numbers they reported, then computes the full metrics. Results are stored in `models/quality_models.json` (per region: `metrics` and `confusion`) and `models/scarcity_info.json` (`results[].metrics`, `results[].confusion`) and shown in the Models section of the dashboard (`GET /api/model`). The models are not re-saved.
+
+Scarcity metrics come from the notebook's **test-period model** (trained on monsoon years before 2016, tested on 2016-2025), not from the saved all-years `scarcity_*.pkl`, which have seen every year and cannot be tested honestly.
+
+Water quality (Good / Moderate / Poor; P = precision, R = recall, ROC AUC one-vs-rest):
+
+| Region | Test samples | Accuracy | Balanced acc. | Macro P | Macro R | Macro F1 | Poor P | Poor R | Poor F1 | Kappa | MCC | ROC AUC | Log loss |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| North | 3,720 | 0.828 | 0.857 | 0.811 | 0.857 | 0.829 | 0.777 | 0.935 | 0.849 | 0.720 | 0.725 | 0.956 | 0.395 |
+| South | 5,491 | 0.879 | 0.889 | 0.852 | 0.889 | 0.867 | 0.732 | 0.904 | 0.809 | 0.802 | 0.804 | 0.972 | 0.308 |
+| West + Central | 11,506 | 0.897 | 0.908 | 0.871 | 0.908 | 0.888 | 0.803 | 0.918 | 0.857 | 0.823 | 0.825 | 0.977 | 0.292 |
+| East + North-East | 2,903 | 0.889 | 0.887 | 0.808 | 0.887 | 0.840 | 0.637 | 0.888 | 0.742 | 0.787 | 0.787 | 0.969 | 0.307 |
+
+Water scarcity (drought season = positive class):
+
+| Region | Test rows | Accuracy | Precision | Recall | Specificity | F1 | ROC AUC | PR AUC | Brier score |
+|---|---|---|---|---|---|---|---|---|---|
+| North | 1,490 | 0.864 | 0.480 | 0.764 | 0.878 | 0.590 | 0.920 | 0.561 | 0.091 |
+| South | 970 | 0.832 | 0.647 | 0.724 | 0.868 | 0.683 | 0.885 | 0.730 | 0.120 |
+| West + Central | 1,613 | 0.923 | 0.664 | 0.883 | 0.929 | 0.758 | 0.968 | 0.850 | 0.052 |
+| East + North-East | 1,804 | 0.925 | 0.577 | 0.816 | 0.936 | 0.676 | 0.967 | 0.752 | 0.053 |
+
+Observations:
+
+- **Poor-class precision is the weak spot** (0.64-0.80): some Moderate samples are called Poor. **Poor recall is high** (0.89-0.94), so few unsafe samples are missed. For drinking water this is the safer way to be wrong.
+- Scarcity **precision is low** (0.48-0.66) because drought seasons are rare (10-25% of the test rows), so a few false alarms outweigh the hits. ROC AUC and PR AUC are the fairer measures here.
+
+### Anomaly detector (unusual samples)
+
+- An **Isolation Forest** (300 trees, `contamination` 0.05), fitted once on **all of India** on `log1p` of the 4 inputs (pH, EC, sodium, bicarbonate). It isolates samples whose combination of readings is rare.
+- `contamination` 0.05 means **about 5% of any sample set is always flagged**. The count is relative to the rest of the data, not a fault rate. The dashboard shows it as "unusual samples".
+- **Unusual is not unsafe.** A flagged sample only looks different from the others, it can be perfectly good water. Check the reading, do not discard it.
+- Missing readings are filled with the median before scoring. In `main.py` readings are clipped at 0 before `log1p` and passed under the column names the model was fitted with.
+- There is **no accuracy figure** because there are no anomaly labels to test against.
 
 ### Notebooks
 
@@ -235,6 +273,7 @@ and every model answers Good / Moderate / Poor. `models/quality_models.json` des
 ```bash
 python offline cleaning     # rebuild data/samples.csv from data/raw/*.csv
 python offline training       # retrain the North model + anomaly detector
+python offline evaluation   # recompute the metrics of all 8 models (writes the two JSON files in models/)
 python offline scarcity preparation     # district population + weather (downloads are cached in data/weather/)
 # then run notebooks/Scarcity_Model.ipynb top to bottom (writes models/scarcity_*.pkl, scarcity_info.json and the data/scarcity_*.csv files)
 python load_db.py                   # reload MySQL, then restart the server
@@ -268,7 +307,7 @@ formula as the notebook.
 |---|---|
 | `GET /api/stream/{state\|district\|mandal}?state=&district=&year=&independent=` | A stream: one row per region, then a `done` event |
 | `GET /api/limits` | BIS IS 10500 limits (`LIMITS` in `main.py`) |
-| `GET /api/years` | Years present in the data |
+| `GET /api/years` | Years present in the official data plus the years of independent samples (so 2026 appears once someone submits) |
 | `GET /api/model` | Description and scores of the water-quality models and the scarcity model |
 | `GET /api/scarcity` | Scarcity score for every district, highest first |
 | `GET /api/scarcity/mandals?state=&district=` | Scarcity score for every mandal of one district |
