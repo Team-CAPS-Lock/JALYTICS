@@ -1,11 +1,9 @@
 // Jalytics: draws the map, streams results for each region from the API, and fills the story column.
 // Tabs and mode switching live in index.html / style.css (body class "scarcity", radio-button tabs).
 
-// ---------- Settings ----------
 
 const LEVELS = ['state', 'district', 'mandal'];
 
-// Readings a person can enter for an independent sample (same list as FEATURES in main.py)
 const FEATURES = ['ph', 'Conductivity', 'Sodium', 'Bicarbonate', 'Hardness', 'Solids', 'Sulfate', 'Chloride'];
 
 // For each level: the boundary file (bump ?v= when a map file changes, so browsers fetch the new one),
@@ -18,7 +16,6 @@ const GEO = {
 
 const GREY = '#cfd8dc';   // colour for "no data"
 
-// ---------- What the page remembers ----------
 
 const map = L.map('map', { zoomSnap: 0.25 });
 const geoFiles = {};       // boundary files already downloaded
@@ -34,7 +31,7 @@ let streetMap = null;      // OpenStreetMap background (optional)
 let scarcityList = [];     // scarcity risk per district, from /api/scarcity
 let mandalScarcity = [];   // scarcity risk per mandal of the open district, from /api/scarcity/mandals
 
-// ---------- Small helpers ----------
+//   Small helpers  
 
 function byId(id) {
   return document.getElementById(id);
@@ -113,7 +110,7 @@ function tooltip(region) {
   return html;
 }
 
-// ---------- Map ----------
+//   Map  
 
 async function loadGeo(level) {
   if (!geoFiles[level]) geoFiles[level] = await (await fetch(GEO[level].url)).json();
@@ -171,7 +168,7 @@ function startStream(level) {
   };
   source.addEventListener('done', () => {
     source.close();
-    const data = byId('independent').checked ? 'Official + independent' : 'Official data';
+    // const data = byId('independent').checked ? 'Official + independent' : 'Official data';
     byId('status').textContent = `Predicted ${new Date().toLocaleTimeString('en-IN', { timeStyle: 'short' })} · ${data}`;
     byId('predict').disabled = false;
   });
@@ -237,7 +234,7 @@ function colorScarcity() {
   }
 }
 
-// ---------- Mode: water quality or scarcity ----------
+//   Mode: water quality or scarcity  
 
 // One place that changes what the page shows. CSS reads the body class "scarcity" to swap the hero and the tab style.
 function setMetric(value) {
@@ -249,7 +246,7 @@ function setMetric(value) {
   render();
 }
 
-// ---------- Story column ----------
+//   Story column  
 
 // Regions sorted worst first; regions with no value go last
 function sortedRegions() {
@@ -382,7 +379,7 @@ function renderScarcity() {
   byId('s-top').innerHTML = html;
 }
 
-// ---------- Controls ----------
+//   Controls  
 
 // The two tabs above the hero: water quality (back to "Within limits") or scarcity
 byId('modes').onclick = event => {
@@ -460,7 +457,7 @@ async function loadLists() {
   render();
 }
 
-// ---------- Models and evaluation ----------
+//   Models and evaluation  
 
 // One table: the four evaluation metrics as rows, the four regions as columns. Each row is [label, API key, fallback key].
 function metricTable(items, keys) {
@@ -474,13 +471,12 @@ function renderModels(models) {
   const quality = Object.entries(regions).map(([id, m]) => ({ title: id, note: m.trained_on, metrics: m.metrics || { Accuracy: m.test_accuracy, 'F1 (macro)': m.macro_f1, 'Recall (macro)': m.poor_recall } }));
   const scarcity = models.scarcity.results.map(r => ({ title: r.region, note: 'scarcity model', metrics: r.metrics || { Accuracy: r['model accuracy'], Recall: r['model recall'], 'ROC AUC': r['model AUC'] } }));
   const aucs = models.scarcity.results.map(r => r['model AUC']);
-  byId('model-inputs').textContent = `Random Forest per region: ${inputs.join(', ')} → ${classes.join(' / ')}`;
-  byId('model-quality').innerHTML = metricTable(quality, [['Accuracy', 'Accuracy'], ['Precision', 'Precision (macro)'], ['Recall', 'Recall (macro)'], ['F1', 'F1 (macro)']]) + `<small>Precision, recall and F1 are macro averages over ${classes.join(' / ')}</small>`;
-  byId('model-scarcity-line').textContent = `Scarcity outlook: Random Forest, AUC ${Math.min(...aucs)}–${Math.max(...aucs)}`;
+  // byId('model-inputs').textContent = `Random Forest per region: ${inputs.join(', ')} → ${classes.join(' / ')}`;
+  byId('model-quality').innerHTML = metricTable(quality, [['Accuracy', 'Accuracy'], ['Precision', 'Precision (macro)'], ['Recall', 'Recall (macro)'], ['F1', 'F1 (macro)']]);
+  // byId('model-scarcity-line').textContent = `Scarcity outlook: Random Forest, AUC ${Math.min(...aucs)}–${Math.max(...aucs)}`;
   byId('model-scarcity').innerHTML = metricTable(scarcity, [['Accuracy', 'Accuracy'], ['Precision', 'Precision'], ['Recall', 'Recall'], ['F1', 'F1']]);
 }
 
-// ---------- Independent samples ----------
 
 function say(text, isError) {
   byId('msg').textContent = text;
@@ -561,7 +557,7 @@ byId('csv').onchange = async event => {
   event.target.value = '';
 };
 
-// ---------- Start ----------
+
 
 loadLists();
 loadScarcity();

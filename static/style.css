@@ -4,7 +4,7 @@
 html, body { height: 100%; }
 body { margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: var(--paper); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; }
 body::before { content: ""; flex: none; height: 4px; background: linear-gradient(90deg, #ff9933 0 33.33%, #fff 33.33% 66.66%, #138808 66.66%); box-shadow: 0 1px 0 var(--line); }
-h1, h2, h3, nav { font-family: Georgia, serif; font-weight: 600; }
+h1, h2, h3, nav { font-family: 'Times New Roman', Times, serif; font-weight: 400; }
 button, select, input { font: inherit; }
 button, select, input[type=search], #one input { height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r); background: #fff; color: inherit; }
 select { padding: 0 8px; } button { cursor: pointer; width: auto; } button:hover { border-color: #c9c1ae; } button:disabled { opacity: .5; cursor: default; }
