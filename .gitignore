@@ -5,7 +5,8 @@ _archive/
 data/imd/*.grd
 data/weather/
 *.log
-# Large build inputs: not in git, served from https://jalytics.teentechindia.com/data instead (see README)
+# Data files: not in git, download them from https://jalytics.teentechindia.com/data (see README)
+data/
 data/raw/
 data/geoBoundaries-IND-ADM3_simplified.geojson
 data/weather.csv

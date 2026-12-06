@@ -17,7 +17,7 @@ JALYTICS/
 │                      # quality_models.json, north_info.json, scarcity_<region>.pkl, scarcity_info.json
 ├── notebooks/         # Scarcity_Model.ipynb (trains the scarcity models); East_India_Random_Forest.ipynb and
 │                      # South_India_TheFinalOne.ipynb (reference notebooks of two teammates' models)
-├── data/              # samples.csv, scarcity_*.csv, census / districts / groundwater / reservoirs inputs, raw/ (CGWB source CSVs)
+├── data/              # not in git: download from https://jalytics.teentechindia.com/data
 ├── geo/               # states.geojson (ST_NM), districts.geojson (DISTRICT, ST_NM), mandals.geojson (MANDAL, DISTRICT)
 ├── static/            # index.html, app.js, style.css (vanilla JS + Pico CSS, no build step), independent_template.csv
 └── docs/              # architecture diagram
@@ -30,10 +30,10 @@ python load_db.py                    # fills MySQL (first time, and after data c
 uvicorn main:app --reload            # http://localhost:8000
 ```
 
-### Large input files (not in this repo)
+### Data files (not in this repo)
 
-These are too big for git and are listed in `.gitignore`. They are only needed to rebuild the data offline (see "Offline build steps" below).
-The app itself runs without them. Download each file from https://jalytics.teentechindia.com/data (the `/data` page lists
+The `data/` folder is not in git. Before `python load_db.py`, download `samples.csv`, `scarcity_features_district.csv`, `scarcity_features_mandal.csv`, `census_2011_districts.csv`, `districts.csv`, `groundwater.csv` and `reservoirs_2026.csv` into `data/`.
+The files below are only needed to rebuild the data offline (see "Offline build steps" below). Download each file from https://jalytics.teentechindia.com/data (the `/data` page lists
 every data file, with preview and download) and put it at the same path.
 
 | Path | Original source |
@@ -150,4 +150,4 @@ The live site runs on a home server (Mac mini) behind a Cloudflare tunnel. Files
 
 ## Offline build steps
 
-The offline build steps (cleaning the raw CGWB files into `data/samples.csv`, building the mandal map, preparing the scarcity inputs, retraining the North model, computing the evaluation metrics) are kept by the team outside this repository. The repository contains everything needed to run the app: `main.py`, `load_db.py`, `models/`, `data/`, `geo/`, `static/` and `notebooks/`.
+The offline build steps (cleaning the raw CGWB files into `data/samples.csv`, building the mandal map, preparing the scarcity inputs, retraining the North model, computing the evaluation metrics) are kept by the team outside this repository. The repository contains everything needed to run the app: `main.py`, `load_db.py`, `models/`, `geo/`, `static/` and `notebooks/`; the data files are on https://jalytics.teentechindia.com/data.
