@@ -7,7 +7,9 @@ Model details are served at /api/model.
 
 All data is read from MySQL (set DATABASE_URL); fill it with `python load_db.py`.
 Official CGWB samples are in the table official_samples (read-only here). Samples added by independent users go to
-the table samples and are only included when the UI asks for them.
+the table samples and are only included when the UI asks for them. Independent samples have full CRUD
+(POST / GET /api/independent / PUT / DELETE); updates go through the stored procedure update_sample and deletes are
+copied to samples_deleted by a trigger (both in dbms.sql). Changing or deleting needs role=admin.
 """
 import asyncio
 import html
@@ -25,9 +27,9 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ConfigDict, Field, create_model
 from sklearn.exceptions import InconsistentVersionWarning
-from sqlalchemy import (Column, DateTime, Float, Integer, MetaData, String, Table, create_engine, func, insert, inspect,
-                        select)
-from sqlalchemy.exc import NoSuchTableError
+from sqlalchemy import (Column, DateTime, Float, Integer, MetaData, String, Table, create_engine, delete, func, insert,
+                        inspect, select, text)
+from sqlalchemy.exc import DBAPIError, NoSuchTableError
 
 # The anomaly and scarcity models were pickled with scikit-learn 1.9.0, so loading them under 1.9.1 warns once per
 # tree model. Only that one category is silenced.
@@ -222,6 +224,36 @@ with db.begin() as con:  # adds reading columns that an older samples table does
         if f not in have:
             con.exec_driver_sql(f"ALTER TABLE samples ADD COLUMN `{f}` DOUBLE NULL")
 
+
+def run_sql_file(file):
+    """Runs a .sql file one statement at a time, like the mysql client does (it understands DELIMITER)."""
+    delimiter, lines = ";", []
+    with db.begin() as con:
+        for line in open(file, encoding="utf-8"):
+            if line.strip().upper().startswith("DELIMITER"):
+                delimiter = line.split()[1]
+            else:
+                lines.append(line)
+                if line.rstrip().endswith(delimiter):
+                    con.exec_driver_sql("".join(lines).rstrip()[:-len(delimiter)])
+                    lines = []
+
+
+# Table samples_deleted, stored procedure update_sample and trigger samples_before_delete (dbms.sql), on every start
+try:
+    run_sql_file("dbms.sql")
+except DBAPIError as problem:  # e.g. 1419: binary logging is on and log_bin_trust_function_creators is 0
+    print("dbms.sql was not fully installed:", problem.orig)
+
+# What each role may do with independent samples. The UI sends the role chosen in its header menu (?role=).
+RIGHTS = {"admin": {"create", "update", "delete"}, "user": {"create"}}
+Role = Literal["admin", "user"]
+
+
+def check_role(role: str, action: str):
+    if action not in RIGHTS[role]:
+        raise HTTPException(403, f"Only an admin may {action} independent tests (role: {role})")
+
 # One independent sample: a location is required, every reading is optional but must be >= 0 (pH 0-14).
 Sample = create_model(
     "Sample",
@@ -245,12 +277,41 @@ async def no_stale_pages(request, call_next):
 
 
 @app.post("/api/samples")
-def add_samples(samples: list[Sample]):
+def add_samples(samples: list[Sample], role: Role = "user"):
+    """Create: adds independent tests (a JSON list of 1 to 10,000)."""
+    check_role(role, "create")
     if not 1 <= len(samples) <= MAX_UPLOAD:
         raise HTTPException(422, f"Send between 1 and {MAX_UPLOAD} samples at a time")
     with db.begin() as con:
         con.execute(insert(samples_table), [s.model_dump() for s in samples])
     return {"added": len(samples)}
+
+
+@app.put("/api/samples/{sample_id}")
+def update_sample(sample_id: int, sample: Sample, role: Role = "user"):
+    """Update: replaces one independent test, through the stored procedure update_sample (dbms.sql)."""
+    check_role(role, "update")
+    names = ", ".join(":" + c for c in LOCATION + FEATURES)   # the procedure's parameters, in this order
+    try:
+        with db.begin() as con:
+            row = con.execute(text(f"CALL update_sample(:id, {names})"), {"id": sample_id, **sample.model_dump()})
+            return dict(row.mappings().first())
+    except DBAPIError as problem:
+        if problem.orig.args[0] != 1644:   # 1644: an error raised by SIGNAL inside the procedure
+            raise
+        message = problem.orig.args[1]
+        raise HTTPException(404 if message.startswith("No independent test") else 422, message)
+
+
+@app.delete("/api/samples/{sample_id}")
+def delete_sample(sample_id: int, role: Role = "user"):
+    """Delete: removes one independent test. The trigger samples_before_delete first copies it to samples_deleted."""
+    check_role(role, "delete")
+    with db.begin() as con:
+        deleted = con.execute(delete(samples_table).where(samples_table.c.id == sample_id)).rowcount
+    if not deleted:
+        raise HTTPException(404, "No independent test with this id")
+    return {"deleted": sample_id}
 
 
 def dataset(independent: bool, state=None, district=None, year=None) -> pd.DataFrame:

@@ -8,12 +8,14 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=2026-12-07a">
+  <link rel="stylesheet" href="style.css?v=2026-12-07b">
 </head>
 <body data-metric="safe">
   <header>
     <div><h1>Jalytics</h1><small>Drinking water quality · Ministry of Jal Shakti</small></div>
     <span id="status">Connecting…</span>
+    <select id="role" aria-label="Role" title="Admins may also edit and delete independent tests">
+      <option value="user">Regular user</option><option value="admin">Admin</option></select>
     <button id="predict" title="Re-run all predictions for this view">Predict again</button>
     <button id="print" onclick="window.print()">Print</button>
   </header>
@@ -116,7 +118,7 @@
         <label>TDS (mg/L)<input name="Solids" type="number" step="any" min="0"></label>
         <label>Sulphate (mg/L)<input name="Sulfate" type="number" step="any" min="0"></label>
         <label>Chloride (mg/L)<input name="Chloride" type="number" step="any" min="0"></label>
-        <button type="submit">Add sample</button>
+        <button type="submit" id="save">Add sample</button>
       </form>
       <p>Or upload a CSV (<a href="independent_template.csv" download>template</a>): <label class="file">Choose CSV file<input type="file" id="csv" accept=".csv"></label></p>
       <p id="msg"></p>
@@ -125,6 +127,6 @@
   </main>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=2026-12-07a"></script>
+  <script src="app.js?v=2026-12-07b"></script>
 </body>
 </html>

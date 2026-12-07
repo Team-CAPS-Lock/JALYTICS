@@ -115,7 +115,9 @@ Water scarcity:
   `exceed` (% of tested samples outside the limit), `mean` and `tested` (count), keyed by parameter. `null` means no readings.
 - `GET /api/scarcity` and `GET /api/scarcity/mandals?state=&district=` - scarcity score per district, or per mandal of one district.
 - `GET /api/independent?limit=20` - newest independent samples first (max 200).
-- `POST /api/samples` - add independent samples (see below).
+- `POST /api/samples?role=` - add independent samples (see below).
+- `PUT /api/samples/{id}?role=admin` - change one independent sample (calls the stored procedure `update_sample`).
+- `DELETE /api/samples/{id}?role=admin` - delete one independent sample (the trigger `samples_before_delete` keeps a copy).
 - `GET /data` - public data explorer: every data file with size, rows, columns, description, preview, search and download.
 
 ### Limits
@@ -130,6 +132,17 @@ Anyone can add results from the side panel. They can enter one sample for a mand
 - Independent results are stored only in MySQL (table `samples` in the `DATABASE_URL` database, created on start). `data/samples.csv` is never changed.
 - After an add, the page switches on "Include independent tests", resets the year and redraws, so new data shows at once (for example Manipur, which has no official data).
 - `POST /api/samples` takes a JSON list of samples, up to 10,000 per request. A location is required. Every reading is optional, but must be 0 or more, and pH must be between 0 and 14.
+- **Roles.** The header menu picks *Regular user* or *Admin*, and every change sent to the API carries it as `role=user` or
+  `role=admin`. `RIGHTS` in `main.py` says what each role may do: a regular user may add samples; an admin may also edit
+  and delete them (Edit / Delete next to each recent test). Anything else gets HTTP 403. The role is chosen, not proven:
+  it shows role-based permissions, it is not a login.
+- **Stored procedure and trigger** (`dbms.sql`, installed by `main.py` on every start):
+  - `update_sample(id, state, district, mandal, 11 readings)` checks the values (location required, pH 0-14, readings
+    0 or more) and updates the row, raising an error with `SIGNAL` otherwise. `PUT /api/samples/{id}` calls it.
+  - `samples_before_delete` (BEFORE DELETE on `samples`) copies the row into `samples_deleted` with the time of
+    deletion, so a delete can be undone.
+  - With binary logging on (MySQL's default), creating the trigger needs `SET PERSIST log_bin_trust_function_creators = 1`
+    once, as root. Without it the app still starts and prints a warning, and deletes are not archived.
 - **Include independent tests** toggle:
   - Off: the model runs on official data only.
   - On: official and independent samples are combined before the model runs. Tooltips show how many samples were independent.

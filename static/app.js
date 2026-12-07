@@ -28,6 +28,8 @@ let shapes = {};           // map shape per region (key = lowercase name)
 let limits = {};           // BIS limits from /api/limits
 let metric = 'safe';       // what the map is coloured by ('scarcity' switches the whole page to scarcity mode)
 let selectedMandal = null; // where new independent samples go
+let editingId = null;      // id of the independent sample being edited (null: the form adds new samples)
+let recentRows = [];       // latest independent samples, from /api/independent
 let layer = null;          // boundaries currently on the map
 let source = null;         // current stream from the API
 let streetMap = null;      // OpenStreetMap background (optional)
@@ -36,25 +38,13 @@ let mandalScarcity = [];   // scarcity risk per mandal of the open district, fro
 
 // ---------- Small helpers ----------
 
-function byId(id) {
-  return document.getElementById(id);
-}
-
-function key(name) {
-  return String(name || '').trim().toLowerCase();
-}
-
-function escapeHtml(text) {
-  return String(text).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
-}
-
-function percent(value) {
-  return value == null ? '–' : value + '%';
-}
-
-function number(value) {
-  return value.toLocaleString('en-IN');
-}
+function byId(id) { return document.getElementById(id); }
+function key(name) { return String(name || '').trim().toLowerCase(); }
+function escapeHtml(text) { return String(text).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'); }
+function percent(value) { return value == null ? '–' : value + '%'; }
+function number(value) { return value.toLocaleString('en-IN'); }
+// Role chosen in the header menu; every change sent to the API carries it, and the server decides what it may do
+function role() { return byId('role').value; }
 
 // Green to red for a score from 0 to 100, where higher is better
 function colorFor(score) {
@@ -208,16 +198,11 @@ function recolor() {
 function scarcityFor(name) {
   let list = [];
   if (path.length === 0) list = scarcityList.filter(d => key(d.state) === key(name));
-  if (path.length === 1) {
-    list = scarcityList.filter(d => key(d.state) === key(path[0].name) && key(d.district) === key(name));
-  }
+  if (path.length === 1) list = scarcityList.filter(d => key(d.state) === key(path[0].name) && key(d.district) === key(name));
   if (path.length === 2) list = mandalScarcity.filter(d => key(d.mandal) === key(name));
   if (list.length === 0) return null;
   let total = 0, monsoon = 0;
-  for (const d of list) {
-    total += d.risk_pct;
-    monsoon += d.monsoon_vs_normal_pct;
-  }
+  for (const d of list) { total += d.risk_pct; monsoon += d.monsoon_vs_normal_pct; }
   return { risk: Number((total / list.length).toFixed(1)), monsoon: Math.round(monsoon / list.length), first: list[0] };
 }
 
@@ -229,9 +214,7 @@ function colorScarcity() {
     if (!stats[name]) {   // no water samples here: show the scarcity numbers in the tooltip
       let html = `<b>${escapeHtml(shape.regionName)}</b><br>Scarcity score: <b>${s.risk}</b> / 100`;
       html += `<br>Monsoon 2026: ${s.monsoon > 0 ? '+' : ''}${s.monsoon}% vs normal`;
-      if (path.length === 1 && s.first.stage_of_extraction != null) {
-        html += `<br>Groundwater use: ${s.first.stage_of_extraction}%`;
-      }
+      if (path.length === 1 && s.first.stage_of_extraction != null) html += `<br>Groundwater use: ${s.first.stage_of_extraction}%`;
       shape.setTooltipContent(html);
     }
   }
@@ -354,10 +337,7 @@ function renderScarcity() {
     return;
   }
   let total = 0, high = 0;
-  for (const d of list) {
-    total += d.risk_pct;
-    if (d.risk_pct >= 75) high += 1;
-  }
+  for (const d of list) { total += d.risk_pct; if (d.risk_pct >= 75) high += 1; }
   const average = total / list.length;
   byId('s-avg').textContent = average.toFixed(1);   // a score out of 100
   byId('s-marker').style.left = average + '%'; byId('s-marker').dataset.v = average.toFixed(0);      // position on the 0-100 scale under the headline
@@ -482,10 +462,7 @@ function renderModels(models) {
 
 // ---------- Independent samples ----------
 
-function say(text, isError) {
-  byId('msg').textContent = text;
-  byId('msg').className = isError ? 'err' : '';
-}
+function say(text, isError) { byId('msg').textContent = text; byId('msg').className = isError ? 'err' : ''; }
 
 // A row from the form or a CSV file. Location comes from the row, or else from the selected mandal.
 function toSample(row) {
@@ -512,44 +489,67 @@ async function submit(samples) {
   if (samples.some(s => !s.state || !s.district || !s.mandal)) {
     return say('Click a mandal on the map first, or include state, district and mandal columns in the CSV.', true);
   }
-  const response = await fetch('/api/samples', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(samples),
+  // A new sample is a POST; while editing, the form's one sample replaces the old one with a PUT
+  const response = await fetch(`/api/samples${editingId ? '/' + editingId : ''}?role=${role()}`, {
+    method: editingId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(editingId ? samples[0] : samples),
   });
   const body = await response.json();
   if (!response.ok) {
-    // FastAPI sends a list of problems; show the first one
+    // FastAPI sends a list of problems; show the first one (a CSV upload also names the row)
     const problem = Array.isArray(body.detail) ? body.detail[0] : null;
-    if (problem) return say(`Row ${problem.loc[1] + 1}, ${problem.loc[problem.loc.length - 1]}: ${problem.msg}`, true);
+    const row = problem && typeof problem.loc[1] === 'number' ? `Row ${problem.loc[1] + 1}, ` : '';
+    if (problem) return say(`${row}${problem.loc[problem.loc.length - 1]}: ${problem.msg}`, true);
     return say(body.detail || 'Upload failed', true);
   }
-  say(`Added ${body.added} sample${body.added > 1 ? 's' : ''} to the independent database.`);
+  say(editingId ? `Saved changes to test ${editingId}.` : `Added ${body.added} sample${body.added > 1 ? 's' : ''} to the independent database.`);
+  if (editingId) byId('sel').textContent = `Adding to ${selectedMandal.mandal}, ${selectedMandal.district}`;
+  editingId = null; byId('save').textContent = 'Add sample';
   loadRecent();
   // Show the new sample: independent tests on, all years (it is dated this year), quality colours instead of scarcity
   byId('independent').checked = true;
   byId('year').value = '';
   if (metric === 'scarcity') setMetric('safe');
   show();
+  return true;   // saved: the form may be cleared
 }
 
 async function loadRecent() {
-  const rows = await (await fetch('/api/independent?limit=20')).json();
+  const rows = recentRows = await (await fetch('/api/independent?limit=20')).json();
   const mg = [['Na', 'Sodium'], ['HCO₃', 'Bicarbonate'], ['Hardness', 'Hardness'], ['TDS', 'Solids'], ['SO₄', 'Sulfate'], ['Cl', 'Chloride']];
   const has = v => v != null && v !== '';
   byId('recent').innerHTML = rows.map(r => {
     const rest = mg.filter(f => has(r[f[1]])).map(f => `${f[0]} ${r[f[1]]}`).join(' · ');
     const parts = [has(r.ph) && `pH ${r.ph}`, has(r.Conductivity) && `EC ${r.Conductivity} µS/cm`, rest && `${rest} mg/L`].filter(Boolean);
     const place = [r.mandal, r.district, r.state].filter(Boolean).map(escapeHtml).join(', ');
-    return `<li><b>${escapeHtml(r.created_at.slice(0, 10))}</b> ${place}<br><span>${parts.join(' · ')}</span></li>`;
+    return `<li><b>${escapeHtml(r.created_at.slice(0, 10))}</b> ${place} <button data-id="${r.id}" data-act="edit">Edit</button><button data-id="${r.id}" data-act="delete">Delete</button><br><span>${parts.join(' · ')}</span></li>`;
   }).join('');
 }
+
+// Edit puts a recent test into the form; Delete removes it (a trigger keeps a copy). The server checks the role.
+byId('recent').onclick = async event => {
+  const row = recentRows.find(r => r.id === Number(event.target.dataset.id)), id = row?.id;
+  if (!row) return;
+  if (event.target.dataset.act === 'edit') {
+    editingId = id;
+    selectedMandal = { state: row.state, district: row.district, mandal: row.mandal };
+    for (const f of FEATURES) byId('one').elements[f].value = row[f] ?? '';
+    byId('sel').textContent = `Editing test ${id}: ${row.mandal}, ${row.district}`;
+    byId('save').textContent = 'Save changes';
+    return;
+  }
+  if (!confirm(`Delete test ${id} (${row.mandal}, ${row.district})?`)) return;
+  const response = await fetch(`/api/samples/${id}?role=${role()}`, { method: 'DELETE' });
+  const body = await response.json();
+  say(response.ok ? `Deleted test ${id}; the database trigger kept a copy in samples_deleted.` : body.detail, !response.ok);
+  if (response.ok) { loadRecent(); show(); }
+};
 
 byId('one').onsubmit = async event => {
   event.preventDefault();
   if (!selectedMandal) return say('Click a mandal on the map first.', true);
   const row = Object.fromEntries(new FormData(event.target));
-  await submit([toSample(row)]);
-  event.target.reset();
+  if (await submit([toSample(row)])) event.target.reset();   // keep what was typed when the save failed
 };
 
 byId('csv').onchange = async event => {

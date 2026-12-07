@@ -94,6 +94,7 @@ label.file:hover { border-color: #c9c1ae; } label.file input { position: absolut
 #recent { margin: 0 0 8px; padding: 0; list-style: none; }
 #recent li { padding: 6px 0; border-bottom: 1px solid var(--line); line-height: 18px; min-width: 0; }
 #recent li span { display: block; color: var(--muted); font-size: 12px; }
+#recent button { height: 22px; padding: 0 8px; margin-left: 4px; font-size: 12px; }
 #p-models table, #p-params table { table-layout: fixed; } #p-models td, #p-models th, #p-params td, #p-params th { white-space: normal; }
 #p-models small { display: block; margin-top: 4px; }
 

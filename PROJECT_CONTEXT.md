@@ -309,7 +309,9 @@ formula as the notebook.
 | `GET /api/scarcity` | Scarcity score for every district, highest first |
 | `GET /api/scarcity/mandals?state=&district=` | Scarcity score for every mandal of one district |
 | `GET /api/independent?limit=20` | Latest public submissions |
-| `POST /api/samples` | Adds public test results: a JSON list (1-10,000) of `{state, district, mandal, ph, Conductivity, Sodium, Bicarbonate, Carbonate, Alkalinity, Iron, Hardness, Solids, Sulfate, Chloride}`. Readings are optional, must be >= 0, and pH must be 0-14 |
+| `POST /api/samples?role=user\|admin` | Adds public test results: a JSON list (1-10,000) of `{state, district, mandal, ph, Conductivity, Sodium, Bicarbonate, Carbonate, Alkalinity, Iron, Hardness, Solids, Sulfate, Chloride}`. Readings are optional, must be >= 0, and pH must be 0-14 |
+| `PUT /api/samples/{id}?role=admin` | Changes one public test through the stored procedure `update_sample` (`dbms.sql`) |
+| `DELETE /api/samples/{id}?role=admin` | Deletes one public test; the trigger `samples_before_delete` first copies it to `samples_deleted` |
 | `GET /data`, `GET /data/{file}` | Public data explorer (below) |
 | `GET /geo/*.geojson`, `GET /` | Map boundaries and the web page |
 
@@ -346,7 +348,10 @@ read-only. The big download caches `data/imd/` and `data/weather/` are not shown
 | `scarcity_features_mandal` | each mandal's own monsoon rain vs normal | `data/scarcity_features_mandal.csv` |
 | `scarcity_info` | description of the scarcity model (one JSON text) | `models/scarcity_info.json` |
 | `samples` | independent public tests, written by the website, never touched by `load_db.py` | created automatically on first start |
+| `samples_deleted` | copy of every deleted public test (filled by the trigger) | `dbms.sql`, run by `main.py` on every start |
 
+- **CRUD, roles, procedure and trigger.** Public tests have full CRUD: create `POST /api/samples`, read `GET /api/independent`, update `PUT /api/samples/{id}`, delete `DELETE /api/samples/{id}`. The header menu picks Regular user or Admin and every change carries `role=`; `RIGHTS` in `main.py`: a user may create, an admin may also update and delete (else HTTP 403). The role is chosen, not proven (no login). `dbms.sql` holds the stored procedure `update_sample` (checks values, raises errors with SIGNAL, updates) and the trigger `samples_before_delete` (BEFORE DELETE, copies the row into `samples_deleted`); `main.py` installs it on every start. Creating the trigger needs `SET PERSIST log_bin_trust_function_creators = 1` once as root (binary logging is on).
+- **phpMyAdmin** runs on the home server for the team: http://100.87.25.47:8090 (Tailscale only, launchd `com.jalytics.phpmyadmin`, `php -S` on the Tailscale address, MySQL over `/tmp/mysql.sock`; config `/opt/homebrew/etc/phpmyadmin.config.inc.php`).
 - Example: `DATABASE_URL=mysql+pymysql://jalytics:PASSWORD@127.0.0.1:3306/jalytics?charset=utf8mb4`
 
 ---
