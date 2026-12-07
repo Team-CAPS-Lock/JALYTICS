@@ -1,9 +1,9 @@
 """Scores water samples with the models and streams region stats to the UI (Server-Sent Events).
 
-Four regional Random Forests, each made by a different teammate and kept as made (models/*_model.pkl, described in
-models/quality_models.json). They get the same four readings (pH, conductivity, sodium, bicarbonate) under their own
-column names and all answer Good / Moderate / Poor (BIS IS 10500). An Isolation Forest (models/anomaly.pkl) flags
-unusual samples. Model details are served at /api/model.
+Four regional Random Forests (models/*_model.pkl, described in models/quality_models.json and trained in
+notebooks/Regional_Quality_Models.ipynb). Each region has its own inputs, chosen from its own data (4 to 6 readings),
+and all answer Good / Moderate / Poor (BIS IS 10500). An Isolation Forest (models/anomaly.pkl) flags unusual samples.
+Model details are served at /api/model.
 
 All data is read from MySQL (set DATABASE_URL); fill it with `python load_db.py`.
 Official CGWB samples are in the table official_samples (read-only here). Samples added by independent users go to
@@ -25,18 +25,22 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ConfigDict, Field, create_model
 from sklearn.exceptions import InconsistentVersionWarning
-from sqlalchemy import Column, DateTime, Float, Integer, MetaData, String, Table, create_engine, func, insert, select
+from sqlalchemy import (Column, DateTime, Float, Integer, MetaData, String, Table, create_engine, func, insert, inspect,
+                        select)
 from sqlalchemy.exc import NoSuchTableError
 
-# The saved models were pickled with scikit-learn 1.9.0 and are kept byte-for-byte as their authors made them (not
-# re-saved), so loading them under 1.9.1 warns once per tree model. Only that one category is silenced.
+# The anomaly and scarcity models were pickled with scikit-learn 1.9.0, so loading them under 1.9.1 warns once per
+# tree model. Only that one category is silenced.
 warnings.filterwarnings("ignore", category=InconsistentVersionWarning)
 
-# Water-quality models: one per region, each as its author made it. quality_models.json describes them all.
+# Water-quality models: one per region, each with its own inputs. quality_models.json describes them all.
 QUALITY_INFO = json.load(open("models/quality_models.json", encoding="utf-8"))
-MODEL_INPUTS = QUALITY_INFO["inputs"]   # ph, Conductivity, Sodium, Bicarbonate
+REGIONS = QUALITY_INFO["regions"]
+QUALITY_INPUTS = sorted({c for r in REGIONS.values() for c in r["model_inputs"]})   # every region's inputs
 # Columns of an independent sample: model inputs + extra readings. Keep in sync with FEATURES in app.js.
-FEATURES = MODEL_INPUTS + ["Hardness", "Solids", "Sulfate", "Chloride"]
+FEATURES = ["ph", "Conductivity", "Sodium", "Bicarbonate", "Carbonate", "Alkalinity", "Iron", "Hardness", "Solids",
+            "Sulfate", "Chloride"]
+assert set(QUALITY_INPUTS) <= set(FEATURES), "every model input must be a field of an independent sample"
 LOCATION = ["state", "district", "mandal"]
 # Independent samples live in MySQL, e.g. DATABASE_URL=mysql+pymysql://jalytics:PASSWORD@127.0.0.1:3306/jalytics
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -61,13 +65,13 @@ PARAMS = list(LIMITS)
 MAX_UPLOAD = 10_000
 
 # Each sample is scored by the model of its state's region (see region()); states in no list use the North model.
-REGIONS = QUALITY_INFO["regions"]
 MODELS = {name: joblib.load(r["file"]) for name, r in REGIONS.items()}
 anomaly = joblib.load("models/anomaly.pkl")   # Isolation Forest: -1 = unusual sample
+ANOMALY_INPUTS = ["ph", "Conductivity", "Sodium", "Bicarbonate"]   # same order as anomaly.feature_names_in_
 
 
 def unusual_samples(x: pd.DataFrame) -> np.ndarray:
-    """True for samples the Isolation Forest flags. It was fitted on log1p of the 4 inputs, with these column names.
+    """True for samples the Isolation Forest flags. It was fitted on log1p of ANOMALY_INPUTS, with these column names.
     Readings are clipped at 0 first (negative values are not physical and would make log1p NaN); x is already
     median-filled, and fillna(0) below only guards against a column with no median at all."""
     inputs = pd.DataFrame(x.to_numpy(dtype=float), columns=list(anomaly.feature_names_in_), index=x.index)
@@ -201,8 +205,8 @@ def scarcity_risk(level, g, risks):
     return round(sum(found) / len(found), 1) if found else None
 
 
-# Fills missing readings before scoring
-MEDIANS = pd.read_sql(select(*[official_table.c[c] for c in MODEL_INPUTS]), db).median()
+# Fills missing readings before the anomaly check (the water-quality Random Forests handle missing readings themselves)
+MEDIANS = pd.read_sql(select(*[official_table.c[c] for c in ANOMALY_INPUTS]), db).median()
 
 samples_table = Table(
     "samples", MetaData(),
@@ -212,6 +216,11 @@ samples_table = Table(
     Column("created_at", DateTime, server_default=func.now()),
 )
 samples_table.metadata.create_all(db)  # creates the table on first start
+with db.begin() as con:  # adds reading columns that an older samples table does not have yet
+    have = {c["name"] for c in inspect(con).get_columns("samples")}
+    for f in FEATURES:
+        if f not in have:
+            con.exec_driver_sql(f"ALTER TABLE samples ADD COLUMN `{f}` DOUBLE NULL")
 
 # One independent sample: a location is required, every reading is optional but must be >= 0 (pH 0-14).
 Sample = create_model(
@@ -284,8 +293,8 @@ def exceed_pct(values: pd.Series, limit: dict):
 
 @app.get("/api/model")
 def about_model():
-    """Water-quality models (same inputs and classes, one per region) and the scarcity score."""
-    quality = {k: QUALITY_INFO[k] for k in ("inputs", "classes", "label", "method")}
+    """Water-quality models (one per region, each with its own inputs) and the scarcity score."""
+    quality = {k: QUALITY_INFO[k] for k in ("classes", "label", "method")}
     return {"quality": {**quality, "regions": REGIONS}, "scarcity": SCARCITY_INFO}
 
 
@@ -296,8 +305,7 @@ def predict(x: pd.DataFrame, states: pd.Series) -> np.ndarray:
     for name, model in MODELS.items():
         rows = regions == name
         if rows.any():
-            own = x[rows].set_axis(REGIONS[name]["model_inputs"], axis=1)  # the model's own column names
-            out[rows] = model.predict(own)
+            out[rows] = model.predict(x.loc[rows, REGIONS[name]["model_inputs"]])  # the region's own inputs
     return out
 
 
@@ -342,9 +350,9 @@ async def stream(level: Literal["state", "district", "mandal"],
 
     async def events():
         for _, g in df.groupby(df[level].astype(str).str.strip().str.casefold()):
-            x = g[MODEL_INPUTS].astype(float).fillna(MEDIANS)
+            x = g[QUALITY_INPUTS].astype(float)   # missing readings stay missing
             classes = await asyncio.to_thread(predict, x, g["state"])  # one region per call
-            unusual = unusual_samples(x)
+            unusual = unusual_samples(g[ANOMALY_INPUTS].astype(float).fillna(MEDIANS))
             share = pd.Series(classes).value_counts(normalize=True)
             share = {c: round(float(share.get(c, 0)) * 100, 1) for c in ("Good", "Moderate", "Poor")}
             tds, cond = num(g["Solids"].mean()), num(g["Conductivity"].mean())

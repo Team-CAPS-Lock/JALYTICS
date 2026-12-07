@@ -60,13 +60,13 @@ JALYTICS/
 ├── load_db.py              # fills MySQL from data/ and models/ (run after setting up MySQL and after data changes)
 ├── requirements.txt        # scikit-learn pinned to 1.9.1 (the .pkl files need it)
 ├── models/
-│   ├── north_model.pkl, south_model.pkl, west_model.pkl, east_model.pkl   # the four teammates' water-quality models, unchanged
-│   ├── quality_models.json # describes each quality model: states, author, own input names, scores
+│   ├── north_model.pkl, south_model.pkl, west_model.pkl, east_model.pkl   # regional water-quality models, own inputs each
+│   ├── quality_models.json # describes each quality model: states, inputs, feature importance, scores
 │   ├── anomaly.pkl         # Isolation Forest, all India
-│   ├── north_info.json     # training info of the North model
 │   ├── scarcity_north/south/west/east.pkl   # the four scarcity Random Forests
 │   └── scarcity_info.json  # scarcity model description (loaded into MySQL)
 ├── notebooks/
+│   ├── Regional_Quality_Models.ipynb     # chooses each region's inputs and trains the 4 water-quality models
 │   ├── Scarcity_Model.ipynb              # trains the 4 scarcity models and saves their inputs
 │   ├── East_India_Random_Forest.ipynb    # reference: teammate's East + North-East model
 │   └── South_India_TheFinalOne.ipynb     # reference: teammate's South India model
@@ -184,25 +184,29 @@ The models only get **4 cheap field readings: pH, EC (conductivity), sodium and 
 the label, which is built from the other 5 readings. Train and test are **split by well**, so a well is never in both
 and the score shows how the model does on wells it has never seen.
 
-### Water-quality models: four teammates, four models, kept original
+### Water-quality models: one per region, each with its own inputs
 
-The four regional models were made by four different teammates, each with their own choices (column names, cleaning,
-file format). They are kept exactly as made: `north_model.pkl`, `south_model.pkl`, `west_model.pkl` and
-`east_model.pkl` in `models/` are the originals, byte for byte. `main.py` standardises only the **interface**: every
-model gets the same 4 inputs (`ph`, `Conductivity`, `Sodium`, `Bicarbonate`) renamed to the model's own column names,
-and every model answers Good / Moderate / Poor. `models/quality_models.json` describes each one.
+Groundwater differs between regions, so each region's Random Forest has its own inputs, chosen from that region's data
+in `notebooks/Regional_Quality_Models.ipynb`:
+- **Candidates:** every reading that is not part of the label (pH, EC, sodium, bicarbonate, carbonate, alkalinity,
+  TDS, iron, silica, arsenic, uranium) and that at least 25% of the region's samples have.
+- **Order:** forward selection on the training wells (3-fold cross-validation grouped by well, macro F1).
+- **How many:** the largest number of inputs (4 to 6) whose 5-fold macro F1 is within one standard error of the
+  region's best, so each region uses as many readings as it can support without losing accuracy.
+- **Test:** 20% of the wells held out. Missing readings are handled by the Random Forest itself (no median filling).
+Every model answers Good / Moderate / Poor. `models/quality_models.json` describes each one.
 
 | Model file | Region | Made in | Algorithm | Accuracy / macro F1 / Poor recall |
 |---|---|---|---|---|
-| `models/north_model.pkl` | North India | offline training (method of the South notebook; excludes the South, West, East and North-East states, so it reproduces the saved model exactly: 18,885 rows, 3,816 wells) | Random Forest, 300 trees | 0.828 / 0.829 / 0.935 |
-| `models/south_model.pkl` | South India | `notebooks/South_India_TheFinalOne.ipynb` | Random Forest, 300 trees | 0.879 / 0.867 / 0.904 |
-| `models/west_model.pkl` | West + Central India (8 states / UTs) | West + Central India Random Forest notebook (teammate's, not in the repo) | Random Forest, 300 trees | 0.897 / 0.89 / 0.92 |
-| `models/east_model.pkl` | East + North-East India | `notebooks/East_India_Random_Forest.ipynb` | Random Forest, 300 trees | 0.889 / 0.84 / 0.89 |
+| `models/north_model.pkl` | North India | `notebooks/Regional_Quality_Models.ipynb` | Random Forest, 300 trees; 6 inputs: Conductivity, Sodium, Bicarbonate, pH, Carbonate, Alkalinity | 0.832 / 0.831 / 0.917 |
+| `models/south_model.pkl` | South India | `notebooks/Regional_Quality_Models.ipynb` | Random Forest, 300 trees; 5 inputs: Conductivity, Sodium, pH, Bicarbonate, Carbonate | 0.88 / 0.87 / 0.884 |
+| `models/west_model.pkl` | West + Central India | `notebooks/Regional_Quality_Models.ipynb` | Random Forest, 300 trees; 5 inputs: Conductivity, Sodium, Bicarbonate, pH, Iron | 0.9 / 0.891 / 0.931 |
+| `models/east_model.pkl` | East + North-East India | `notebooks/Regional_Quality_Models.ipynb` | Random Forest, 300 trees; 4 inputs: Conductivity, Sodium, Bicarbonate, pH | 0.892 / 0.847 / 0.906 |
 | `models/scarcity_<region>.pkl` | North, South, West + Central, East | `notebooks/Scarcity_Model.ipynb` | Random Forest, 300 trees each | see section 9 |
 | `models/anomaly.pkl` | All India | offline training | Isolation Forest | no accuracy (no anomaly labels); flags about 5% as unusual |
 
 - "Poor recall" is the most important number for drinking water: the share of truly unsafe samples the model catches.
-- For every model, **EC is the most important input** (about 0.6), then sodium.
+- For every model, **EC is the most important input** (0.53 to 0.62), then sodium (0.21 to 0.25); the extra regional inputs (carbonate, alkalinity, iron) add smaller amounts.
 - The chloride-class model (Priyanshu's Logistic Regression, old `api/`) was **removed from the app**. The Chloride
   reading and its BIS limit are still shown (a limit breach, not a model).
 
@@ -237,7 +241,7 @@ Observations:
 
 ### Anomaly detector (unusual samples)
 
-- An **Isolation Forest** (300 trees, `contamination` 0.05), fitted once on **all of India** on `log1p` of the 4 inputs (pH, EC, sodium, bicarbonate). It isolates samples whose combination of readings is rare.
+- An **Isolation Forest** (300 trees, `contamination` 0.05), fitted once on **all of India** on `log1p` of 4 readings (pH, EC, sodium, bicarbonate). It isolates samples whose combination of readings is rare.
 - `contamination` 0.05 means **about 5% of any sample set is always flagged**. The count is relative to the rest of the data, not a fault rate. The dashboard shows it as "unusual samples".
 - **Unusual is not unsafe.** A flagged sample only looks different from the others, it can be perfectly good water. Check the reading, do not discard it.
 - Missing readings are filled with the median before scoring. In `main.py` readings are clipped at 0 before `log1p` and passed under the column names the model was fitted with.
@@ -247,13 +251,14 @@ Observations:
 
 | Notebook | What |
 |---|---|
+| `notebooks/Regional_Quality_Models.ipynb` | Chooses each region's inputs and trains the 4 water-quality models (above) |
 | `notebooks/South_India_TheFinalOne.ipynb` | Reference. South India: cleaning, labels, 7 models compared, Random Forest chosen, anomaly detection |
 | `notebooks/East_India_Random_Forest.ipynb` | Reference. East + North-East India Random Forest |
 | `notebooks/Scarcity_Model.ipynb` | Trains the 4 regional scarcity models (section 9) and saves their inputs, basic Python style |
 
 ### LSTM: considered, not recommended for this task
 
-- An LSTM is for **sequences**. Our model rates **one sample at a time** from 4 numbers, so there is no sequence.
+- An LSTM is for **sequences**. Our model rates **one sample at a time** from 4 to 6 numbers, so there is no sequence.
 - On table-style data like this, Random Forest and gradient boosting usually beat neural networks. They are also faster
   and easier to explain to a ministry ("300 decision trees voting on BIS limits").
 - An LSTM *could* make sense for **forecasting**, e.g. "will this well turn Poor next year?". But wells are measured
@@ -279,8 +284,8 @@ For each region the server takes that region's samples and does the following:
 1. Picks the model by region (`region()` in `main.py`, states listed in `models/quality_models.json`): South for AP,
    Telangana, Karnataka, Kerala, TN and Puducherry; West for Gujarat, Maharashtra, Rajasthan, Dadra & Nagar Haveli,
    Goa, Daman & Diu, MP and Chhattisgarh; East for Odisha, West Bengal, Bihar, Jharkhand and the North-East; North for
-   the rest. Each model is given its own column names for the same 4 readings.
-2. Fills missing readings with medians, then **predicts live** Good / Moderate / Poor for every sample
+   the rest. Each model gets its own inputs (`model_inputs` in `models/quality_models.json`).
+2. **Predicts live** Good / Moderate / Poor for every sample (missing readings stay missing; the Random Forest handles them)
 3. Runs the anomaly detector and looks up the scarcity score (district: its own; state: the average of its districts;
    mandal: its own rain with the district's other indicators)
 4. Works out, for each BIS parameter, the mean reading and the % of samples above the limit
@@ -302,7 +307,7 @@ formula as the notebook.
 | `GET /api/scarcity` | Scarcity score for every district, highest first |
 | `GET /api/scarcity/mandals?state=&district=` | Scarcity score for every mandal of one district |
 | `GET /api/independent?limit=20` | Latest public submissions |
-| `POST /api/samples` | Adds public test results: a JSON list (1-10,000) of `{state, district, mandal, ph, Conductivity, Sodium, Bicarbonate, Hardness, Solids, Sulfate, Chloride}`. Readings are optional, must be >= 0, and pH must be 0-14 |
+| `POST /api/samples` | Adds public test results: a JSON list (1-10,000) of `{state, district, mandal, ph, Conductivity, Sodium, Bicarbonate, Carbonate, Alkalinity, Iron, Hardness, Solids, Sulfate, Chloride}`. Readings are optional, must be >= 0, and pH must be 0-14 |
 | `GET /data`, `GET /data/{file}` | Public data explorer (below) |
 | `GET /geo/*.geojson`, `GET /` | Map boundaries and the web page |
 
@@ -546,7 +551,7 @@ under-counted: our "normal" is 2000–2025 (IMD uses 1971–2020), and the real-
 - **MySQL only** for the database, no SQLite.
 - **No model or region selector**: all data loads together, and the right model is picked per state.
 - **Architecture diagram stays plain and simple** (light, no glossy graphics, no tunnel or infra details).
-- **The four teammates' water-quality models are kept original** (byte for byte) and credited. Only the interface is standardised in `main.py`.
+- **Each region's water-quality model has its own inputs** (4 to 6), chosen from the region's data (`notebooks/Regional_Quality_Models.ipynb`).
 - **All server data comes from MySQL** (`load_db.py`); predictions are made live.
 - **`static/app.js` stays at 569 lines** (team rule: same amount of JS).
 - Big inputs are served from `/data` instead of git (section 2).

@@ -1,2 +1,2 @@
-state,district,mandal,ph,Conductivity,Sodium,Bicarbonate,Hardness,Solids,Sulfate,Chloride
-Uttar Pradesh,AURAIYA,ACHHALDA,8.2,502,55,311,150,326,4.4,11
+state,district,mandal,ph,Conductivity,Sodium,Bicarbonate,Carbonate,Alkalinity,Iron,Hardness,Solids,Sulfate,Chloride
+Uttar Pradesh,AURAIYA,ACHHALDA,8.2,502,55,311,0,255,0.1,150,326,4.4,11

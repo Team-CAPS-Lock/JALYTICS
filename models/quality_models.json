@@ -1,22 +1,29 @@
 {
-  "inputs": [
-    "ph",
-    "Conductivity",
-    "Sodium",
-    "Bicarbonate"
-  ],
   "classes": [
     "Good",
     "Moderate",
     "Poor"
   ],
   "label": "Good: within BIS IS 10500 acceptable limits (hardness, Ca, Mg, sulphate, chloride). Poor: beyond the permissible limits. Moderate: in between.",
-  "method": "Four regional Random Forests, each made by a different teammate with their own choices and kept exactly as made. main.py only gives each one the same four readings under its own column names and reports Good / Moderate / Poor.",
+  "method": "One Random Forest per region (300 trees, balanced classes, min_samples_leaf 5), each with its own inputs chosen from that region's data: forward selection on the training wells, then the largest number of inputs (4 to 6) within one standard error of the region's best grouped 5-fold macro F1. Tested on 20% held-out wells. Missing readings are handled by the Random Forest.",
+  "candidates": [
+    "ph",
+    "Conductivity",
+    "Sodium",
+    "Bicarbonate",
+    "Carbonate",
+    "Alkalinity",
+    "Solids",
+    "Iron",
+    "Silica",
+    "Arsenic",
+    "Uranium"
+  ],
   "regions": {
     "north": {
       "name": "North India",
       "file": "models/north_model.pkl",
-      "made_by": "offline training (notebook TheFinalOne method)",
+      "made_by": "notebooks/Regional_Quality_Models.ipynb",
       "states": [
         "punjab",
         "haryana",
@@ -27,39 +34,49 @@
         "uttarakhand",
         "chandigarh"
       ],
-      "trained_on": "18,885 samples from 3,816 wells: Chandigarh, Haryana, Himachal Pradesh, Jammu & Kashmir, NCT of Delhi, Punjab, Uttar Pradesh, Uttarakhand",
+      "trained_on": "15,208 samples from 3,064 wells: Chandigarh, Haryana, Himachal Pradesh, Jammu & Kashmir, NCT of Delhi, Punjab, Uttar Pradesh, Uttarakhand",
       "model_inputs": [
-        "ph",
         "Conductivity",
         "Sodium",
-        "Bicarbonate"
+        "Bicarbonate",
+        "ph",
+        "Carbonate",
+        "Alkalinity"
       ],
-      "test_accuracy": 0.828,
-      "macro_f1": 0.829,
-      "poor_recall": 0.935,
+      "importance": {
+        "Conductivity": 0.533,
+        "Sodium": 0.245,
+        "Bicarbonate": 0.106,
+        "ph": 0.041,
+        "Carbonate": 0.019,
+        "Alkalinity": 0.056
+      },
+      "test_accuracy": 0.832,
+      "macro_f1": 0.831,
+      "poor_recall": 0.917,
       "metrics": {
-        "Test samples": 3720,
-        "Accuracy": 0.828,
-        "Balanced accuracy": 0.857,
-        "Precision (macro)": 0.811,
-        "Recall (macro)": 0.857,
-        "F1 (macro)": 0.829,
-        "Precision (weighted)": 0.836,
-        "Recall (weighted)": 0.828,
-        "F1 (weighted)": 0.828,
-        "Precision · Good": 0.762,
-        "Recall · Good": 0.855,
-        "F1 · Good": 0.806,
-        "Precision · Moderate": 0.893,
-        "Recall · Moderate": 0.779,
-        "F1 · Moderate": 0.833,
-        "Precision · Poor": 0.777,
-        "Recall · Poor": 0.935,
-        "F1 · Poor": 0.849,
-        "Cohen's kappa": 0.72,
-        "MCC": 0.725,
-        "ROC AUC (OvR)": 0.956,
-        "Log loss": 0.395
+        "Test samples": 3852,
+        "Accuracy": 0.832,
+        "Balanced accuracy": 0.859,
+        "Precision (macro)": 0.813,
+        "Recall (macro)": 0.859,
+        "F1 (macro)": 0.831,
+        "Precision (weighted)": 0.842,
+        "Recall (weighted)": 0.832,
+        "F1 (weighted)": 0.832,
+        "Precision · Good": 0.764,
+        "Recall · Good": 0.88,
+        "F1 · Good": 0.818,
+        "Precision · Moderate": 0.902,
+        "Recall · Moderate": 0.781,
+        "F1 · Moderate": 0.837,
+        "Precision · Poor": 0.771,
+        "Recall · Poor": 0.917,
+        "F1 · Poor": 0.838,
+        "Cohen's kappa": 0.725,
+        "MCC": 0.73,
+        "ROC AUC (OvR)": 0.957,
+        "Log loss": 0.388
       },
       "confusion": {
         "labels": [
@@ -69,19 +86,19 @@
         ],
         "matrix": [
           [
-            889,
-            149,
-            2
+            956,
+            129,
+            1
           ],
           [
-            276,
-            1583,
-            172
+            293,
+            1660,
+            173
           ],
           [
             2,
-            40,
-            607
+            51,
+            587
           ]
         ]
       }
@@ -89,7 +106,7 @@
     "south": {
       "name": "South India",
       "file": "models/south_model.pkl",
-      "made_by": "notebooks/South_India_TheFinalOne.ipynb",
+      "made_by": "notebooks/Regional_Quality_Models.ipynb",
       "states": [
         "andhra pradesh",
         "telangana",
@@ -98,39 +115,47 @@
         "tamil nadu",
         "puducherry"
       ],
-      "trained_on": "26,325 samples: Andhra Pradesh, Karnataka, Kerala, Tamil Nadu, Telangana",
+      "trained_on": "21,450 samples from 4,655 wells: Andhra Pradesh, Karnataka, Kerala, Tamil Nadu, Telangana",
       "model_inputs": [
-        "Potential of Hydrogen (pH)",
-        "Electric Conductivity (μS/cm)",
-        "Sodium (mg/L)",
-        "Bicarbonate (mg/L)"
+        "Conductivity",
+        "Sodium",
+        "ph",
+        "Bicarbonate",
+        "Carbonate"
       ],
-      "test_accuracy": 0.879,
-      "macro_f1": 0.867,
-      "poor_recall": 0.904,
+      "importance": {
+        "Conductivity": 0.572,
+        "Sodium": 0.244,
+        "ph": 0.045,
+        "Bicarbonate": 0.125,
+        "Carbonate": 0.014
+      },
+      "test_accuracy": 0.88,
+      "macro_f1": 0.87,
+      "poor_recall": 0.884,
       "metrics": {
-        "Test samples": 5491,
-        "Accuracy": 0.879,
-        "Balanced accuracy": 0.889,
-        "Precision (macro)": 0.852,
-        "Recall (macro)": 0.889,
-        "F1 (macro)": 0.867,
+        "Test samples": 5370,
+        "Accuracy": 0.88,
+        "Balanced accuracy": 0.884,
+        "Precision (macro)": 0.86,
+        "Recall (macro)": 0.884,
+        "F1 (macro)": 0.87,
         "Precision (weighted)": 0.885,
-        "Recall (weighted)": 0.879,
-        "F1 (weighted)": 0.881,
-        "Precision · Good": 0.912,
-        "Recall · Good": 0.911,
-        "F1 · Good": 0.912,
-        "Precision · Moderate": 0.91,
-        "Recall · Moderate": 0.852,
-        "F1 · Moderate": 0.88,
-        "Precision · Poor": 0.732,
-        "Recall · Poor": 0.904,
-        "F1 · Poor": 0.809,
-        "Cohen's kappa": 0.802,
-        "MCC": 0.804,
-        "ROC AUC (OvR)": 0.972,
-        "Log loss": 0.308
+        "Recall (weighted)": 0.88,
+        "F1 (weighted)": 0.882,
+        "Precision · Good": 0.931,
+        "Recall · Good": 0.903,
+        "F1 · Good": 0.917,
+        "Precision · Moderate": 0.899,
+        "Recall · Moderate": 0.865,
+        "F1 · Moderate": 0.882,
+        "Precision · Poor": 0.751,
+        "Recall · Poor": 0.884,
+        "F1 · Poor": 0.812,
+        "Cohen's kappa": 0.805,
+        "MCC": 0.806,
+        "ROC AUC (OvR)": 0.97,
+        "Log loss": 0.306
       },
       "confusion": {
         "labels": [
@@ -140,19 +165,19 @@
         ],
         "matrix": [
           [
-            1705,
-            164,
-            3
+            1571,
+            167,
+            2
           ],
           [
-            161,
-            2410,
-            258
+            114,
+            2377,
+            257
           ],
           [
-            3,
-            73,
-            714
+            2,
+            100,
+            780
           ]
         ]
       }
@@ -160,7 +185,7 @@
     "west": {
       "name": "West + Central India",
       "file": "models/west_model.pkl",
-      "made_by": "notebook West_Central_India_Random_Forest.ipynb",
+      "made_by": "notebooks/Regional_Quality_Models.ipynb",
       "states": [
         "gujarat",
         "maharashtra",
@@ -171,39 +196,47 @@
         "madhya pradesh",
         "chhattisgarh"
       ],
-      "trained_on": "58,282 samples from 7,355 wells: West and Central India",
+      "trained_on": "47,770 samples from 5,896 wells: Chhattisgarh, Dadara & Nagar Havelli, Gujarat, Madhya Pradesh, Maharashtra, Rajasthan",
       "model_inputs": [
-        "pH",
-        "EC",
+        "Conductivity",
         "Sodium",
-        "Bicarbonate"
+        "Bicarbonate",
+        "ph",
+        "Iron"
       ],
-      "test_accuracy": 0.897,
-      "macro_f1": 0.89,
-      "poor_recall": 0.92,
+      "importance": {
+        "Conductivity": 0.599,
+        "Sodium": 0.207,
+        "Bicarbonate": 0.148,
+        "ph": 0.03,
+        "Iron": 0.015
+      },
+      "test_accuracy": 0.9,
+      "macro_f1": 0.891,
+      "poor_recall": 0.931,
       "metrics": {
-        "Test samples": 11506,
-        "Accuracy": 0.897,
-        "Balanced accuracy": 0.908,
-        "Precision (macro)": 0.871,
-        "Recall (macro)": 0.908,
-        "F1 (macro)": 0.888,
-        "Precision (weighted)": 0.901,
-        "Recall (weighted)": 0.897,
-        "F1 (weighted)": 0.897,
-        "Precision · Good": 0.869,
-        "Recall · Good": 0.93,
-        "F1 · Good": 0.898,
-        "Precision · Moderate": 0.943,
-        "Recall · Moderate": 0.876,
-        "F1 · Moderate": 0.908,
-        "Precision · Poor": 0.803,
-        "Recall · Poor": 0.918,
-        "F1 · Poor": 0.857,
-        "Cohen's kappa": 0.823,
-        "MCC": 0.825,
-        "ROC AUC (OvR)": 0.977,
-        "Log loss": 0.292
+        "Test samples": 12056,
+        "Accuracy": 0.9,
+        "Balanced accuracy": 0.913,
+        "Precision (macro)": 0.874,
+        "Recall (macro)": 0.913,
+        "F1 (macro)": 0.891,
+        "Precision (weighted)": 0.905,
+        "Recall (weighted)": 0.9,
+        "F1 (weighted)": 0.901,
+        "Precision · Good": 0.866,
+        "Recall · Good": 0.929,
+        "F1 · Good": 0.897,
+        "Precision · Moderate": 0.948,
+        "Recall · Moderate": 0.88,
+        "F1 · Moderate": 0.913,
+        "Precision · Poor": 0.807,
+        "Recall · Poor": 0.931,
+        "F1 · Poor": 0.864,
+        "Cohen's kappa": 0.828,
+        "MCC": 0.831,
+        "ROC AUC (OvR)": 0.979,
+        "Log loss": 0.271
       },
       "confusion": {
         "labels": [
@@ -213,19 +246,19 @@
         ],
         "matrix": [
           [
-            2799,
-            208,
-            4
+            2896,
+            218,
+            2
           ],
           [
-            421,
-            5842,
-            408
+            444,
+            6246,
+            409
           ],
           [
-            2,
-            147,
-            1675
+            4,
+            123,
+            1714
           ]
         ]
       }
@@ -233,7 +266,7 @@
     "east": {
       "name": "East + North-East India",
       "file": "models/east_model.pkl",
-      "made_by": "notebooks/East_India_Random_Forest.ipynb",
+      "made_by": "notebooks/Regional_Quality_Models.ipynb",
       "states": [
         "odisha",
         "west bengal",
@@ -249,39 +282,45 @@
         "mizoram",
         "sikkim"
       ],
-      "trained_on": "14,859 samples from 4,444 wells: East and North-East India",
+      "trained_on": "12,053 samples from 3,559 wells: Arunanchal Pradesh, Assam, Bihar, Jharkhand, Meghalaya, Nagaland, Odisha, Tripura, West Bengal",
       "model_inputs": [
-        "pH",
-        "EC",
+        "Conductivity",
         "Sodium",
-        "Bicarbonate"
+        "Bicarbonate",
+        "ph"
       ],
-      "test_accuracy": 0.889,
-      "macro_f1": 0.84,
-      "poor_recall": 0.89,
+      "importance": {
+        "Conductivity": 0.615,
+        "Sodium": 0.211,
+        "Bicarbonate": 0.132,
+        "ph": 0.042
+      },
+      "test_accuracy": 0.892,
+      "macro_f1": 0.847,
+      "poor_recall": 0.906,
       "metrics": {
-        "Test samples": 2903,
-        "Accuracy": 0.889,
-        "Balanced accuracy": 0.887,
-        "Precision (macro)": 0.808,
-        "Recall (macro)": 0.887,
-        "F1 (macro)": 0.84,
-        "Precision (weighted)": 0.894,
-        "Recall (weighted)": 0.889,
-        "F1 (weighted)": 0.891,
-        "Precision · Good": 0.933,
-        "Recall · Good": 0.903,
+        "Test samples": 3012,
+        "Accuracy": 0.892,
+        "Balanced accuracy": 0.895,
+        "Precision (macro)": 0.815,
+        "Recall (macro)": 0.895,
+        "F1 (macro)": 0.847,
+        "Precision (weighted)": 0.896,
+        "Recall (weighted)": 0.892,
+        "F1 (weighted)": 0.893,
+        "Precision · Good": 0.932,
+        "Recall · Good": 0.904,
         "F1 · Good": 0.918,
-        "Precision · Moderate": 0.854,
-        "Recall · Moderate": 0.869,
-        "F1 · Moderate": 0.861,
-        "Precision · Poor": 0.637,
-        "Recall · Poor": 0.888,
-        "F1 · Poor": 0.742,
-        "Cohen's kappa": 0.787,
-        "MCC": 0.787,
-        "ROC AUC (OvR)": 0.969,
-        "Log loss": 0.307
+        "Precision · Moderate": 0.869,
+        "Recall · Moderate": 0.874,
+        "F1 · Moderate": 0.871,
+        "Precision · Poor": 0.644,
+        "Recall · Poor": 0.906,
+        "F1 · Poor": 0.753,
+        "Cohen's kappa": 0.796,
+        "MCC": 0.797,
+        "ROC AUC (OvR)": 0.967,
+        "Log loss": 0.316
       },
       "confusion": {
         "labels": [
@@ -291,19 +330,19 @@
         ],
         "matrix": [
           [
-            1524,
-            157,
-            6
+            1502,
+            156,
+            3
           ],
           [
-            109,
-            979,
-            39
+            107,
+            1088,
+            50
           ],
           [
-            0,
-            10,
-            79
+            2,
+            8,
+            96
           ]
         ]
       }

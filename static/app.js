@@ -6,7 +6,7 @@
 const LEVELS = ['state', 'district', 'mandal'];
 
 // Readings a person can enter for an independent sample (same list as FEATURES in main.py)
-const FEATURES = ['ph', 'Conductivity', 'Sodium', 'Bicarbonate', 'Hardness', 'Solids', 'Sulfate', 'Chloride'];
+const FEATURES = ['ph', 'Conductivity', 'Sodium', 'Bicarbonate', 'Carbonate', 'Alkalinity', 'Iron', 'Hardness', 'Solids', 'Sulfate', 'Chloride'];
 
 // For each level: the boundary file (bump ?v= when a map file changes, so browsers fetch the new one),
 // the property holding the region's name, and the one holding its parent's name
@@ -470,11 +470,11 @@ function metricTable(items, keys) {
 }
 
 function renderModels(models) {
-  const { inputs, classes, regions } = models.quality;
+  const { classes, regions } = models.quality;
   const quality = Object.entries(regions).map(([id, m]) => ({ title: id, note: m.trained_on, metrics: m.metrics || { Accuracy: m.test_accuracy, 'F1 (macro)': m.macro_f1, 'Recall (macro)': m.poor_recall } }));
   const scarcity = models.scarcity.results.map(r => ({ title: r.region, note: 'scarcity model', metrics: r.metrics || { Accuracy: r['model accuracy'], Recall: r['model recall'], 'ROC AUC': r['model AUC'] } }));
   const aucs = models.scarcity.results.map(r => r['model AUC']);
-  byId('model-inputs').textContent = `Random Forest per region: ${inputs.join(', ')} → ${classes.join(' / ')}`;
+  byId('model-inputs').innerHTML = `Random Forest per region, own inputs → ${classes.join(' / ')}<br>` + Object.entries(regions).map(([id, m]) => `<b>${id}</b> (${m.model_inputs.length}): ${m.model_inputs.map(f => f === 'ph' ? 'pH' : f).join(', ')}`).join('<br>');
   byId('model-quality').innerHTML = metricTable(quality, [['Accuracy', 'Accuracy'], ['Precision', 'Precision (macro)'], ['Recall', 'Recall (macro)'], ['F1', 'F1 (macro)']]) + `<small>Precision, recall and F1 are macro averages over ${classes.join(' / ')}</small>`;
   byId('model-scarcity-line').textContent = `Scarcity outlook: Random Forest, AUC ${Math.min(...aucs)}–${Math.max(...aucs)}`;
   byId('model-scarcity').innerHTML = metricTable(scarcity, [['Accuracy', 'Accuracy'], ['Precision', 'Precision'], ['Recall', 'Recall'], ['F1', 'F1']]);

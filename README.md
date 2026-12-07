@@ -13,10 +13,10 @@ JALYTICS/
 ├── main.py            # FastAPI app: API, live predictions, web page, /data explorer
 ├── load_db.py         # fills MySQL from data/ and models/
 ├── requirements.txt   # scikit-learn 1.9.1 is required by the .pkl files
-├── models/            # north/south/west/east_model.pkl (the teammates' water-quality models, unchanged), anomaly.pkl,
-│                      # quality_models.json, north_info.json, scarcity_<region>.pkl, scarcity_info.json
-├── notebooks/         # Scarcity_Model.ipynb (trains the scarcity models); East_India_Random_Forest.ipynb and
-│                      # South_India_TheFinalOne.ipynb (reference notebooks of two teammates' models)
+├── models/            # north/south/west/east_model.pkl (regional water-quality models), anomaly.pkl,
+│                      # quality_models.json, scarcity_<region>.pkl, scarcity_info.json
+├── notebooks/         # Regional_Quality_Models.ipynb (trains the 4 water-quality models), Scarcity_Model.ipynb
+│                      # (trains the scarcity models), and the teammates' regional notebooks
 ├── data/              # not in git: download from https://jalytics.teentechindia.com/data
 ├── geo/               # states.geojson (ST_NM), districts.geojson (DISTRICT, ST_NM), mandals.geojson (MANDAL, DISTRICT)
 ├── static/            # index.html, app.js, style.css (vanilla JS + Pico CSS, no build step), independent_template.csv
@@ -57,14 +57,14 @@ Note: Fluoride and Nitrate are empty in the source CSVs, so they show as "no dat
 
 ### Water-quality models
 
-Four regional Random Forests, made by four different teammates and kept original (`models/north_model.pkl`, `south_model.pkl`, `west_model.pkl`, `east_model.pkl`). `models/quality_models.json` describes each one: states, author, its own input names and test scores. `main.py` only standardises the interface: every model gets the same four readings (pH, conductivity, sodium, bicarbonate) under its own column names and answers Good / Moderate / Poor. States in no list use the North model.
+Four regional Random Forests (`models/north_model.pkl`, `south_model.pkl`, `west_model.pkl`, `east_model.pkl`), trained in `notebooks/Regional_Quality_Models.ipynb`. **Each region has its own inputs**, chosen from its own data: forward selection over every reading that is not part of the label, then the largest number of inputs (4 to 6) whose grouped cross-validated macro F1 is within one standard error of the region's best. `models/quality_models.json` describes each model: states, inputs, feature importance and test scores. All answer Good / Moderate / Poor. Missing readings are handled by the Random Forest itself. States in no list use the North model.
 
-| Region | Accuracy | Macro F1 | Poor recall |
-|---|---|---|---|
-| North | 0.828 | 0.829 | 0.935 |
-| South | 0.879 | 0.867 | 0.904 |
-| West + Central | 0.897 | 0.89 | 0.92 |
-| East + North-East | 0.889 | 0.84 | 0.89 |
+| Region | Inputs | Accuracy | Macro F1 | Poor recall |
+|---|---|---|---|---|
+| North | 6: Conductivity, Sodium, Bicarbonate, pH, Carbonate, Alkalinity | 0.832 | 0.831 | 0.917 |
+| South | 5: Conductivity, Sodium, pH, Bicarbonate, Carbonate | 0.88 | 0.87 | 0.884 |
+| West + Central | 5: Conductivity, Sodium, Bicarbonate, pH, Iron | 0.9 | 0.891 | 0.931 |
+| East + North-East | 4: Conductivity, Sodium, Bicarbonate, pH | 0.892 | 0.847 | 0.906 |
 
 - **Good**: hardness, Ca, Mg, sulfate and chloride all within BIS acceptable limits. **Poor**: any beyond permissible limits. Otherwise **Moderate**. Train/test split is grouped by well.
 - An Isolation Forest (`models/anomaly.pkl`, trained on all of India) flags unusual samples (`anomalies` per region). See below.
@@ -100,7 +100,7 @@ Water scarcity:
 
 #### Anomaly detector
 
-- An **Isolation Forest** (300 trees, `contamination` 0.05), fitted once on **all of India** on `log1p` of the 4 inputs (pH, EC, sodium, bicarbonate). It isolates samples whose combination of readings is rare.
+- An **Isolation Forest** (300 trees, `contamination` 0.05), fitted once on **all of India** on `log1p` of 4 readings (pH, EC, sodium, bicarbonate). It isolates samples whose combination of readings is rare.
 - `contamination` 0.05 means **about 5% of any sample set is always flagged**. The count is relative to the rest of the data, not a fault rate. The dashboard shows it as "unusual samples".
 - **Unusual is not unsafe.** A flagged sample only looks different from the others, it can be perfectly good water. Check the reading, do not discard it.
 - Missing readings are filled with the median before scoring. In `main.py` readings are clipped at 0 before `log1p` and passed under the column names the model was fitted with.
@@ -136,7 +136,7 @@ Anyone can add results from the side panel. They can enter one sample for a mand
 
 ## Things you may need to change
 
-- **Model columns:** the four inputs are in `models/quality_models.json` (`inputs` and each model's `model_inputs`). Models must return Good / Moderate / Poor.
+- **Model columns:** each region's inputs are its `model_inputs` in `models/quality_models.json`; every input must also be in `FEATURES`. Models must return Good / Moderate / Poor.
 - **Independent sample columns:** `FEATURES` in `main.py` and `static/app.js`.
 - **GeoJSON property names:** edit `GEO` in `static/app.js`.
 - **Region names** must match between `data/samples.csv` and the GeoJSON files. Matching ignores case.
