@@ -1,14 +1,13 @@
-"""Scores water samples with the models and streams region stats to the UI (Server-Sent Events).
+# Scores water samples with the models and streams region stats to the UI (Server-Sent Events).
 
-Four regional Random Forests, each made by a different teammate and kept as made (models/*_model.pkl, described in
-models/quality_models.json). They get the same four readings (pH, conductivity, sodium, bicarbonate) under their own
-column names and all answer Good / Moderate / Poor (BIS IS 10500). An Isolation Forest (models/anomaly.pkl) flags
-unusual samples. Model details are served at /api/model.
+# models/quality_models.json). They get the same four readings (pH, conductivity, sodium, bicarbonate) under their own
+# column names and all answer Good / Moderate / Poor (BIS IS 10500). An Isolation Forest (models/anomaly.pkl) flags
+# unusual samples. Model details are served at /api/model.
 
-All data is read from MySQL (set DATABASE_URL); fill it with `python load_db.py`.
-Official CGWB samples are in the table official_samples (read-only here). Samples added by independent users go to
-the table samples and are only included when the UI asks for them.
-"""
+# All data is read from MySQL (set DATABASE_URL); fill it with `python load_db.py`.
+# Official CGWB samples are in the table official_samples (read-only here). Samples added by independent users go to
+# the table samples and are only included when the UI asks for them.
+
 import asyncio
 import html
 import json
@@ -42,7 +41,6 @@ LOCATION = ["state", "district", "mandal"]
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
     raise SystemExit("Set DATABASE_URL to your MySQL database, e.g. mysql+pymysql://jalytics:PASSWORD@127.0.0.1:3306/jalytics")
-# BIS IS 10500:2012 permissible limits (no alternate source). Edit here to change what counts as "exceeding".
 LIMITS = {
     "ph": {"label": "pH", "unit": "", "min": 6.5, "max": 8.5},
     "Solids": {"label": "TDS", "unit": "mg/L", "max": 2000},
@@ -80,7 +78,6 @@ def region(state) -> str:
 
 
 # Water scarcity score (notebooks/Scarcity_Model.ipynb): the model inputs per district and mandal and the model
-# description are in MySQL (load_db.py). The score is predicted from them on every request.
 db = create_engine(DATABASE_URL, pool_pre_ping=True)
 try:  # tables filled by load_db.py
     official_table = Table("official_samples", MetaData(), autoload_with=db)
@@ -104,7 +101,7 @@ def query(statement) -> list:
 
 SCARCITY_INFO = json.loads(query(select(scarcity_info_table.c.info))[0][0])  # model description for /api/model
 
-# The four scarcity Random Forests (one per region), loaded once. They are only models; scores are predicted per request.
+# The four scarcity Random Forests loaded. They are only models; scores are predicted per request.
 SCARCITY_FEATURES = SCARCITY_INFO["inputs"]
 SCARCITY_MODELS = {r: joblib.load(f"models/scarcity_{r}.pkl") for r in ("north", "south", "west", "east")}
 for scarcity_model in SCARCITY_MODELS.values():
@@ -117,7 +114,6 @@ def between_0_and_1(values):
 
 
 def scarcity_score(rows):
-    """0-100 score from the indicators (same as scarcity_score() in step 7 of the notebook)."""
     rows["reservoir_vs_normal_pct"] = rows["reservoir_vs_normal_pct"].astype(float)  # None -> NaN when a state has none
     rows["rain_score"] = between_0_and_1(-rows["monsoon_vs_normal_pct"] / 60)
     rows["reservoir_score"] = between_0_and_1(-rows["reservoir_vs_normal_pct"] / 60)
@@ -134,7 +130,7 @@ def scarcity_score(rows):
 
 
 def district_scores(state=None, district=None) -> pd.DataFrame:
-    """Reads the inputs of the districts from MySQL, predicts the drought outlook and scores them (every request)."""
+    # Reads the inputs of the districts from MySQL, predicts the drought outlook and scores them (every request).
     t = district_features_table
     q = select(t)
     if state:
@@ -159,7 +155,7 @@ def district_scores(state=None, district=None) -> pd.DataFrame:
 
 
 def mandal_scores(state=None, district=None) -> pd.DataFrame:
-    """Mandals: their own monsoon rain from MySQL, the other inputs (and the outlook) from their district."""
+    # Mandals: their own monsoon rain from MySQL, the other inputs (and the outlook) from their district.
     t = mandal_features_table
     q = select(t)
     if state:
@@ -176,7 +172,6 @@ def mandal_scores(state=None, district=None) -> pd.DataFrame:
 
 
 def scarcity_risks(level) -> dict:
-    """Risk of every place of one level, predicted now from MySQL. Keys are lower-case names."""
     if level == "mandal":
         rows = mandal_scores()
         keys = zip(rows["state"], rows["district"], rows["mandal"])
@@ -187,7 +182,6 @@ def scarcity_risks(level) -> dict:
 
 
 def scarcity_risk(level, g, risks):
-    """Mandal / district: its own risk. State: average of all its districts."""
     if level == "mandal":
         k = tuple(str(g[c].iloc[0]).strip().casefold() for c in ("state", "district", "mandal"))
         return risks.get(k)
@@ -201,7 +195,7 @@ def scarcity_risk(level, g, risks):
     return round(sum(found) / len(found), 1) if found else None
 
 
-# Fills missing readings before scoring
+# to fill missing readings before scoring
 MEDIANS = pd.read_sql(select(*[official_table.c[c] for c in MODEL_INPUTS]), db).median()
 
 samples_table = Table(
@@ -213,7 +207,7 @@ samples_table = Table(
 )
 samples_table.metadata.create_all(db)  # creates the table on first start
 
-# One independent sample: a location is required, every reading is optional but must be >= 0 (pH 0-14).
+# One independent sample
 Sample = create_model(
     "Sample",
     __config__=ConfigDict(str_strip_whitespace=True),
@@ -245,7 +239,7 @@ def add_samples(samples: list[Sample]):
 
 
 def dataset(independent: bool, state=None, district=None, year=None) -> pd.DataFrame:
-    """Samples of one region, read from MySQL (MySQL compares the names ignoring case)."""
+    # Samples of one region, read from MySQL
     official = select(*[c for c in official_table.c if c.name != "station"])
     for col, val in (("state", state), ("district", district)):
         if val:
@@ -267,14 +261,14 @@ def dataset(independent: bool, state=None, district=None, year=None) -> pd.DataF
 
 
 def num(x, digits=None):
-    """Number for JSON: NaN/None -> None; rounded to `digits` significant digits if given."""
+    # Number for JSON: NaN/None -> None; rounded to `digits` significant digits if given.
     if x is None or pd.isna(x):
         return None
     return float(f"{x:.{digits}g}") if digits else float(x)
 
 
 def exceed_pct(values: pd.Series, limit: dict):
-    """Percent of readings outside the limit (None if there are no readings)."""
+    # Percent of readings outside the limit
     values = values.dropna()
     if values.empty:
         return None
@@ -284,13 +278,13 @@ def exceed_pct(values: pd.Series, limit: dict):
 
 @app.get("/api/model")
 def about_model():
-    """Water-quality models (same inputs and classes, one per region) and the scarcity score."""
+    # Water-quality models (same inputs and classes, one per region) and the scarcity score.
     quality = {k: QUALITY_INFO[k] for k in ("inputs", "classes", "label", "method")}
     return {"quality": {**quality, "regions": REGIONS}, "scarcity": SCARCITY_INFO}
 
 
 def predict(x: pd.DataFrame, states: pd.Series) -> np.ndarray:
-    """Good / Moderate / Poor per sample, using the model of each sample's region."""
+    # Good / Moderate / Poor per sample, using the model of each sample's region.
     out = np.empty(len(x), dtype=object)
     regions = states.map(region).to_numpy()
     for name, model in MODELS.items():
@@ -303,13 +297,13 @@ def predict(x: pd.DataFrame, states: pd.Series) -> np.ndarray:
 
 @app.get("/api/scarcity/mandals")
 def scarcity_mandal_list(state: str, district: str):
-    """Scarcity score for every mandal of one district, highest first (predicted now)."""
+    # Scarcity score for every mandal of one district
     return json.loads(mandal_scores(state, district).to_json(orient="records"))
 
 
 @app.get("/api/scarcity")
 def scarcity_list():
-    """Scarcity score for every district, highest first (predicted now)."""
+    # Scarcity score for every district, highest first
     return json.loads(district_scores().to_json(orient="records"))
 
 
@@ -371,7 +365,6 @@ async def stream(level: Literal["state", "district", "mandal"],
     return StreamingResponse(events(), media_type="text/event-stream")
 
 
-# ---- Public data explorer: /data lists the files under data/, /data/<file> previews or downloads one (read-only) ----
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 DATA_EXT = (".csv", ".geojson", ".json")
 DATA_SKIP = ("imd", "weather")  # big download caches, not data sets
@@ -395,11 +388,11 @@ PAGE = ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" 
         '<title>{title}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">'
         '<style>table{{font-size:.8rem}} td,th{{padding:.25rem .5rem;white-space:nowrap}} .wide{{overflow-x:auto}}</style></head>'
         '<body><main class="container-fluid"><p><a href="/">Dashboard</a> | <a href="/data">Data files</a> | <a href="/docs">API docs</a></p>{body}</main></body></html>')
-_file_stats = {}  # path -> (rows, columns), computed once
+_file_stats = {}  # path -> (rows, columns)
 
 
 def data_files() -> list[str]:
-    """Every .csv / .geojson / .json under data/ (relative paths with /), without the cache folders."""
+    # Every .csv / .geojson / .json under data/
     found = []
     for folder, dirs, names in os.walk(DATA_DIR):
         if folder == DATA_DIR:
@@ -413,7 +406,7 @@ def data_info(path: str) -> str:
 
 
 def file_stats(path: str):
-    """(rows, columns) of a file; CSV rows = lines - 1, GeoJSON rows = features. Counted once, then cached."""
+    # (rows, columns) of a file; CSV rows = lines - 1, GeoJSON rows = features. Counted once, then cached.
     if path not in _file_stats:
         full = os.path.join(DATA_DIR, path)
         if path.endswith(".csv"):

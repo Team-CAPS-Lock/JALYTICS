@@ -1,18 +1,14 @@
-"""Fills the MySQL database with all the dashboard's data. The server reads everything from these tables.
+# Fills the MySQL database with all the dashboard's data.
 
-Run it once after setting up MySQL, and again whenever data/samples.csv, the scarcity feature CSVs or models/scarcity_info.json change:
-    python load_db.py        (uses DATABASE_URL, like main.py)
+# Tables:
+# official_samples:   CGWB groundwater samples 
+# scarcity_features_district: scarcity model inputs per district for 2026, 
+# scarcity_features_mandal:   each mandal's own monsoon rain vs normal 
+# scarcity_info:      description of the scarcity model, one JSON text
+# The server reads the scarcity inputs and the model description from these tables, never from files, and predicts
+# the scores from them on every request.
+# Independent samples added through the website stay in their own table, and are never touched here.
 
-Tables (each one is replaced on every run):
-- official_samples:   CGWB groundwater samples (data/samples.csv, built offline from the CGWB files)
-- scarcity_features_district: scarcity model inputs per district for 2026, with the reservoir figure of its state
-                              (data/scarcity_features_district.csv, saved by notebooks/Scarcity_Model.ipynb)
-- scarcity_features_mandal:   each mandal's own monsoon rain vs normal (data/scarcity_features_mandal.csv)
-- scarcity_info:      description of the scarcity model, one JSON text (models/scarcity_info.json)
-The server reads the scarcity inputs and the model description from these tables, never from files, and predicts
-the scores from them on every request.
-Independent samples added through the website stay in their own table, `samples`, and are never touched here.
-"""
 import json
 import os
 

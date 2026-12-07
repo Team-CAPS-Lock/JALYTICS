@@ -1,9 +1,4 @@
-// Jalytics: draws the map, streams results for each region from the API, and fills the story column.
-// Tabs and mode switching live in index.html / style.css (body class "scarcity", radio-button tabs).
-
-
 const LEVELS = ['state', 'district', 'mandal'];
-
 const FEATURES = ['ph', 'Conductivity', 'Sodium', 'Bicarbonate', 'Hardness', 'Solids', 'Sulfate', 'Chloride'];
 
 // For each level: the boundary file (bump ?v= when a map file changes, so browsers fetch the new one),
@@ -31,29 +26,22 @@ let streetMap = null;      // OpenStreetMap background (optional)
 let scarcityList = [];     // scarcity risk per district, from /api/scarcity
 let mandalScarcity = [];   // scarcity risk per mandal of the open district, from /api/scarcity/mandals
 
-//   Small helpers  
-
+//   helper funcs
 function byId(id) {
   return document.getElementById(id);
 }
-
 function key(name) {
   return String(name || '').trim().toLowerCase();
 }
-
 function escapeHtml(text) {
   return String(text).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 }
-
 function percent(value) {
   return value == null ? '–' : value + '%';
 }
-
 function number(value) {
   return value.toLocaleString('en-IN');
 }
-
-// Green to red for a score from 0 to 100, where higher is better
 function colorFor(score) {
   if (score == null) return GREY;
   if (score >= 80) return '#1a9850';
@@ -61,16 +49,12 @@ function colorFor(score) {
   if (score >= 40) return '#fdae61';
   return '#d73027';
 }
-
-// The number shown for a region with the chosen metric
 function valueOf(region) {
   if (metric === 'safe') return region.safe_pct;
   if (metric === 'poor') return region.poor_pct;
   if (metric === 'scarcity') return region.scarcity_risk;
   return region.exceed[metric];          // % of samples above this BIS limit
 }
-
-// Scarcity risk colours: green below 25%, light green 25-50%, orange 50-75%, red 75% or more
 function scarcityColor(risk) {
   if (risk == null) return GREY;
   if (risk < 25) return '#1a9850';
@@ -78,7 +62,6 @@ function scarcityColor(risk) {
   if (risk < 75) return '#fdae61';
   return '#d73027';
 }
-
 // "Within limits" is good when high. Scarcity risk is a chance from 0 to 100%: bad when high.
 // Every other metric is a share of bad samples: 0% is green, and the colour steps down at 7%, 13% and 20%.
 function regionColor(region) {
@@ -88,14 +71,12 @@ function regionColor(region) {
   if (metric === 'scarcity') return scarcityColor(value);
   return colorFor(100 - 3 * value);
 }
-
 function metricName() {
   const names = { safe: 'Within limits', poor: 'Poor', scarcity: 'Scarcity' };
   return names[metric] || limits[metric].label;
 }
 
-// Text shown when hovering over a region: short, the details are in the story column
-function tooltip(region) {
+function tooltip(region) {  // short text shown when hovering over a region
   let html = `<b>${escapeHtml(region.name)}</b>`;
   html += `<br>Within limits: <b>${percent(region.safe_pct)}</b> · Poor ${percent(region.poor_pct)}`;
   if (region.scarcity_risk != null) html += `<br>Scarcity score: <b>${region.scarcity_risk}</b> / 100`;
@@ -111,13 +92,10 @@ function tooltip(region) {
 }
 
 //   Map  
-
 async function loadGeo(level) {
   if (!geoFiles[level]) geoFiles[level] = await (await fetch(GEO[level].url)).json();
   return geoFiles[level];
 }
-
-// Draw the current level and stream its results
 async function show() {
   const level = LEVELS[path.length];
   const cfg = GEO[level];
@@ -128,7 +106,7 @@ async function show() {
   // Only show the children of the region that was opened
   let features = (await loadGeo(level)).features;
   if (parent) features = features.filter(f => key(f.properties[cfg.parent]) === key(parent.name));
-  // Mandals: also check the state, because some district names exist in two states (e.g. Aurangabad)
+  // Mandals- also check the state, because some district names exist in two states 
   if (level === 'mandal') features = features.filter(f => key(f.properties.ST_NM) === key(path[0].name));
   if (layer) layer.remove();
   layer = L.geoJSON(features, {
@@ -151,7 +129,8 @@ async function show() {
   startStream(level);
 }
 
-// Results arrive one region at a time (Server-Sent Events); colour each region as it comes in
+// Results arrive one region at a time (Server-Sent Events)
+// colour each region as it comes in
 function startStream(level) {
   const query = new URLSearchParams();
   for (const p of path) query.set(p.level, p.name);
@@ -178,8 +157,8 @@ function startStream(level) {
     byId('predict').disabled = false;
   };
 }
-
-// Clicking a state or district opens it; clicking a mandal selects it for new samples
+// Clicking a state or district opens it; 
+// clicking a mandal selects it for new samples
 function openRegion(name) {
   if (path.length < 2) {
     path.push({ level: LEVELS[path.length], name });
@@ -201,7 +180,8 @@ function recolor() {
   if (metric === 'scarcity') colorScarcity();
 }
 
-// Scarcity predictions cover every district, also those without water samples, so the map is coloured from them
+// Scarcity predictions cover every district, also those without water samples, 
+// so the map is coloured from them
 function scarcityFor(name) {
   let list = [];
   if (path.length === 0) list = scarcityList.filter(d => key(d.state) === key(name));
@@ -234,9 +214,8 @@ function colorScarcity() {
   }
 }
 
-//   Mode: water quality or scarcity  
-
-// One place that changes what the page shows. CSS reads the body class "scarcity" to swap the hero and the tab style.
+// One place that changes what the page shows. 
+// CSS reads the body class "scarcity" to swap the hero and the tab style.
 function setMetric(value) {
   metric = value;
   byId('metric').value = value;
@@ -246,8 +225,7 @@ function setMetric(value) {
   render();
 }
 
-//   Story column  
-
+//Story column  
 // Regions sorted worst first; regions with no value go last
 function sortedRegions() {
   const regions = Object.values(stats);
@@ -270,13 +248,13 @@ function render() {
   renderScarcity();
 }
 
-// The place name is the section title: "India" or "India / Telangana / Warangal"
+// Renders crumbs: "India / Telangana / Warangal"
 function renderCrumbs() {
   const names = ['India'].concat(path.map(p => p.name));
   byId('crumbs').innerHTML = names.map((n, i) => `<a data-i="${i}">${escapeHtml(n)}</a>`).join('<span>/</span>');
 }
 
-// The hero of quality mode: share of samples within BIS limits, and the Good / Moderate / Poor split as a big bar
+// the Good / Moderate / Poor split as a big bar
 function renderHero(regions) {
   let samples = 0, safe = 0, unusual = 0;
   const split = { good: 0, moderate: 0, poor: 0 };
@@ -338,13 +316,13 @@ function renderParameters(regions) {
   byId('k-worst').textContent = worst ? `${worst.label} ${worst.exceed}%` : '–';
 }
 
-// Water scarcity outlook: districts in the current view (India, a state, or one district)
+// Water scarcity 
 function renderScarcity() {
   let list = scarcityList;
   if (path.length > 0) list = list.filter(d => key(d.state) === key(path[0].name));
   if (path.length > 1) list = list.filter(d => key(d.district) === key(path[1].name));
   const district = list[0];                     // used for the reasons below when a district is open
-  if (path.length > 1 && mandalScarcity.length > 0) list = mandalScarcity;   // inside a district: its mandals
+  if (path.length > 1 && mandalScarcity.length > 0) list = mandalScarcity;   // inside a district - its mandals
   if (list.length === 0) {
     byId('s-avg').textContent = byId('s-high').textContent = byId('s-why').textContent = '–';
     byId('s-top').innerHTML = '<li>No prediction for this area</li>';
@@ -356,7 +334,7 @@ function renderScarcity() {
     if (d.risk_pct >= 75) high += 1;
   }
   const average = total / list.length;
-  byId('s-avg').textContent = average.toFixed(1);   // a score out of 100
+  byId('s-avg').textContent = average.toFixed(1);   //score out of 100
   byId('s-marker').style.left = average + '%'; byId('s-marker').dataset.v = average.toFixed(0);      // position on the 0-100 scale under the headline
   byId('s-high').textContent = `${high} of ${list.length}`;
   byId('s-high-label').textContent = (path.length > 1 ? 'mandals' : 'districts') + ' severe (≥ 75)';
@@ -364,7 +342,7 @@ function renderScarcity() {
   byId('s-title').textContent = path.length > 1 ? 'Mandals most at risk' : 'Districts most at risk';
   if (district) byId('s-season').textContent = district.season.replace('-', '–');
   const d0 = path.length > 1 && district ? district : list[0];
-  // Why the top district scores high, in a few numbers
+  //Top district scores - high
   let why = `${d0.district}: monsoon ${d0.monsoon_vs_normal_pct}%`;
   if (d0.reservoir_vs_normal_pct != null) why += ` · reservoirs ${d0.reservoir_vs_normal_pct}%`;
   if (d0.stage_of_extraction != null) why += ` · groundwater use ${d0.stage_of_extraction}%`;
@@ -379,8 +357,7 @@ function renderScarcity() {
   byId('s-top').innerHTML = html;
 }
 
-//   Controls  
-
+//Controls
 // The two tabs above the hero: water quality (back to "Within limits") or scarcity
 byId('modes').onclick = event => {
   const mode = event.target.dataset.mode;
@@ -393,7 +370,7 @@ byId('year').onchange = show;
 byId('independent').onchange = show;
 byId('search').oninput = render;
 
-// Predict again: fetch the scarcity outlook and re-run the models for the current view (path, year, independent kept)
+// Predict again: re-run the models for the current view 
 byId('predict').onclick = () => {
   byId('predict').disabled = true;
   loadScarcity();
@@ -457,9 +434,9 @@ async function loadLists() {
   render();
 }
 
-//   Models and evaluation  
+//Models and evaluation  
 
-// One table: the four evaluation metrics as rows, the four regions as columns. Each row is [label, API key, fallback key].
+//four evaluation metrics as rows 
 function metricTable(items, keys) {
   const head = items.map(m => `<th title="${escapeHtml(m.note)}">${m.title}</th>`).join('');
   const rows = keys.map(([label, key, alt]) => `<tr><th>${label}</th>${items.map(m => `<td>${m.metrics[key] ?? m.metrics[alt] ?? '–'}</td>`).join('')}</tr>`).join('');
@@ -483,7 +460,7 @@ function say(text, isError) {
   byId('msg').className = isError ? 'err' : '';
 }
 
-// A row from the form or a CSV file. Location comes from the row, or else from the selected mandal.
+// Location comes from the row, or else from the selected mandal.
 function toSample(row) {
   const sample = {
     state: row.state || selectedMandal?.state,
@@ -494,7 +471,7 @@ function toSample(row) {
   return sample;
 }
 
-// Simple CSV reader: first line is the header, values are separated by commas
+// Simple CSV reader: first line is the header, 
 function parseCSV(text) {
   const lines = text.trim().split(/\r?\n/).map(line => line.split(',').map(v => v.trim()));
   const header = lines.shift();
@@ -521,7 +498,7 @@ async function submit(samples) {
   }
   say(`Added ${body.added} sample${body.added > 1 ? 's' : ''} to the independent database.`);
   loadRecent();
-  // Show the new sample: independent tests on, all years (it is dated this year), quality colours instead of scarcity
+  // Show the new sample: independent tests on, all years (it is dated this year), quality colours
   byId('independent').checked = true;
   byId('year').value = '';
   if (metric === 'scarcity') setMetric('safe');
