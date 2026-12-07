@@ -440,6 +440,88 @@ async def stream(level: Literal["state", "district", "mandal"],
     return StreamingResponse(events(), media_type="text/event-stream")
 
 
+# ---- Estimates for regions with no samples, from their nearest regions that have samples (only on request) ----
+GEO_FILES = {"state": ("geo/states.geojson", "ST_NM"), "district": ("geo/districts.geojson", "DISTRICT"),
+             "mandal": ("geo/mandals.geojson", "MANDAL")}
+PLACE_COLUMNS = {"state": ["state"], "district": ["state", "district"], "mandal": ["state", "district", "mandal"]}
+NEIGHBOURS = 3                                            # nearest regions with samples that are used
+MAX_KM = {"state": 300, "district": 150, "mandal": 60}    # regions farther away than this are not used
+
+
+def centre(geometry) -> tuple:
+    """Rough centre (longitude, latitude) of a map shape: the mean point of the outline of its largest part."""
+    parts = geometry["coordinates"] if geometry["type"] == "MultiPolygon" else [geometry["coordinates"]]
+    outline = np.array(max((part[0] for part in parts), key=len))
+    return float(outline[:, 0].mean()), float(outline[:, 1].mean())
+
+
+def place_key(names) -> tuple:
+    return tuple(str(n).strip().casefold() for n in names)
+
+
+PLACES = {}   # level -> {(state, district, mandal) in lower case: (name on the map, longitude, latitude)}
+for level_name, (geo_file, name_field) in GEO_FILES.items():
+    with open(geo_file, encoding="utf-8") as f:
+        features = [x for x in json.load(f)["features"] if x.get("geometry")]
+    fields = ["ST_NM", "DISTRICT", "MANDAL"][:len(PLACE_COLUMNS[level_name])]
+    PLACES[level_name] = {place_key(x["properties"][c] for c in fields): (x["properties"][name_field], *centre(x["geometry"]))
+                          for x in features}
+
+
+def km_between(lon1, lat1, lon2, lat2):
+    """Great-circle distance in km (haversine); lon2 / lat2 may be arrays."""
+    lon1, lat1, lon2, lat2 = map(np.radians, (lon1, lat1, lon2, lat2))
+    a = np.sin((lat2 - lat1) / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
+    return 6371 * 2 * np.arcsin(np.sqrt(a))
+
+
+@app.get("/api/estimate/{level}")
+def estimate_empty(level: Literal["state", "district", "mandal"], state: str | None = None, district: str | None = None,
+                   independent: bool = False, year: int | None = None):
+    """Regions of this view that have no samples, estimated from up to 3 nearest regions that have samples.
+    The neighbours' samples are scored with the model of the empty region's own state, and each neighbour counts
+    in proportion to 1 / distance. Estimated rows have 0 samples of their own and list the neighbours used."""
+    columns = PLACE_COLUMNS[level]
+    # Neighbours may lie across the parent's border: districts and states look at all of India, mandals at the state
+    df = dataset(independent, state if level == "mandal" else None, None, year)
+    keys = pd.Series(list(zip(*(df[c].astype(str).str.strip().str.casefold() for c in columns))), index=df.index)
+    groups = {k: g for k, g in df.groupby(keys) if k in PLACES[level]}
+    if not groups:
+        return []
+    known = list(groups)
+    lons = np.array([PLACES[level][k][1] for k in known])
+    lats = np.array([PLACES[level][k][2] for k in known])
+    view = place_key([v for v in (state, district) if v])
+    risks = scarcity_risks(level)
+    rows = []
+    for k, (name, lon, lat) in PLACES[level].items():
+        if k[:len(view)] != view or k in groups:
+            continue   # outside this view, or it has samples of its own
+        km = km_between(lon, lat, lons, lats)
+        near = [i for i in np.argsort(km)[:NEIGHBOURS] if km[i] <= MAX_KM[level]]
+        if not near:
+            continue
+        pooled = pd.concat([groups[known[i]] for i in near], ignore_index=True)
+        weight = np.concatenate([np.full(len(groups[known[i]]), 1 / max(km[i], 1) / len(groups[known[i]])) for i in near])
+        classes = predict(pooled[QUALITY_INPUTS].astype(float), pd.Series([k[0]] * len(pooled)))
+        share = {c: round(float(weight[classes == c].sum() / weight.sum()) * 100, 1) for c in ("Good", "Moderate", "Poor")}
+        tds, cond = num(pooled["Solids"].mean()), num(pooled["Conductivity"].mean())
+        rows.append({
+            "name": name, "samples": 0, "independent": 0, "estimated": True,
+            "neighbours": [{"name": str(groups[known[i]][columns[-1]].iloc[0]).strip(), "km": int(round(km[i])),
+                            "samples": len(groups[known[i]])} for i in near],
+            "good_pct": share["Good"], "moderate_pct": share["Moderate"], "poor_pct": share["Poor"],
+            "safe_pct": round(100 - share["Poor"], 1), "anomalies": 0,
+            "scarcity_risk": scarcity_risk(level, pd.DataFrame([dict(zip(columns, k))]), risks),
+            "ph": num(pooled["ph"].mean(), 3), "tds": None if tds is None else int(tds),
+            "conductivity": None if cond is None else int(cond),
+            "exceed": {p: exceed_pct(pooled[p], LIMITS[p]) for p in PARAMS},
+            "mean": {p: num(pooled[p].mean(), 3) for p in PARAMS},
+            "tested": {p: 0 for p in PARAMS},   # no readings of its own
+        })
+    return rows
+
+
 # ---- Public data explorer: /data lists the files under data/, /data/<file> previews or downloads one (read-only) ----
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 DATA_EXT = (".csv", ".geojson", ".json")

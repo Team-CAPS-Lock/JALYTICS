@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Jalytics · Drinking Water Quality · Ministry of Jal Shakti</title>
+  <title>Jalytics · Ministry of Jal Shakti</title>
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=2026-12-07b">
+  <link rel="stylesheet" href="style.css?v=2026-12-07d">
 </head>
 <body data-metric="safe">
   <header>
-    <div><h1>Jalytics</h1><small>Drinking water quality · Ministry of Jal Shakti</small></div>
+    <div><h1>Jalytics</h1><small>· Ministry of Jal Shakti</small></div>
     <span id="status">Connecting…</span>
     <select id="role" aria-label="Role" title="Admins may also edit and delete independent tests">
       <option value="user">Regular user</option><option value="admin">Admin</option></select>
@@ -30,6 +30,7 @@
         <select id="year" aria-label="Year"><option value="">All years</option></select>
         <label><input type="checkbox" id="independent"> Independent tests</label>
         <label><input type="checkbox" id="basemap"> Street map</label>
+        <button id="estimate" title="Estimate the grey regions of this view from their nearest regions that have samples">Estimate empty areas</button>
       </div>
       <div id="map"></div>
       <p class="caption"><b id="fig-title"></b><br>
@@ -37,7 +38,7 @@
           <span data-for="safe"><i class="c1"></i>≥ 80% <i class="c2"></i>60–80% <i class="c3"></i>40–60% <i class="c4"></i>&lt; 40%</span>
           <span data-for="other"><i class="c1"></i>&lt; 7% <i class="c2"></i>7–13% <i class="c3"></i>13–20% <i class="c4"></i>&gt; 20%</span>
           <span data-for="scarcity"><i class="c1"></i>&lt; 25 low <i class="c2"></i>25–50 <i class="c3"></i>50–75 <i class="c4"></i>≥ 75 severe</span>
-          <i class="c0"></i>No data</span></p>
+          <i class="c0"></i>No data · dashed outline: estimated from neighbours</span></p>
     </section>
 
     <section class="story">
@@ -52,15 +53,14 @@
       <div id="p-main">
       <div class="quality">
         <h2 id="k-safe"></h2>
-        <small class="lbl">Share of samples by water quality</small>
-        <div class="brk"><span class="in"><em>Within limits <b id="k-in">–</b></em></span><span class="out"><em>Above limit <b id="k-out">–</b></em></span></div>
+        <div class="brk"><span class="in"><em>Within limits: <b id="k-in">–</b></em></span><span class="out"><em>Above limit: <b id="k-out">–</b></em></span></div>
         <div class="split">
           <i id="b-good"><span id="b-good-t"></span></i><i id="b-moderate"><span id="b-moderate-t"></span></i><i id="b-poor"><span id="b-poor-t"></span></i>
         </div>
         <ul class="key">
-          <li class="good"><i class="c1"></i><b>Good <span id="k-good">–</span></b><span>all readings within the acceptable limit</span></li>
-          <li class="moderate"><i class="c3"></i><b>Moderate <span id="k-moderate">–</span></b><span>within the permissible limit</span></li>
-          <li class="poor"><i class="c4"></i><b>Poor <span id="k-poor">–</span></b><span>at least one reading above the permissible limit</span></li>
+          <li class="good"><i class="c1"></i><b>Good: <span id="k-good">–</span></b><span>Within the acceptable limit</span></li>
+          <li class="moderate"><i class="c3"></i><b>Moderate: <span id="k-moderate">–</span></b><span>Within the permissible limit</span></li>
+          <li class="poor"><i class="c4"></i><b>Poor: <span id="k-poor">–</span></b><span>Above the permissible limit</span></li>
         </ul>
         <div class="facts">
           <div><small>Samples</small><b id="k-samples">–</b></div>
@@ -76,14 +76,11 @@
         <div class="ticks"><span>Low &lt; 25</span><span>Moderate</span><span>High</span><span>Severe 75+</span></div>
         <div class="facts two">
           <div><small id="s-high-label">districts severe (≥ 75)</small><b id="s-high">–</b></div>
-          <div><small>Dry season</small><b id="s-season">–</b></div>
+          <div><small>Dry season</small><span id="s-season">–</span></div>
         </div>
         <h3 id="s-title">Most at risk</h3>
         <ol id="s-top"></ol>
         <p id="s-why"></p>
-        <details><summary>How the score works</summary>
-          <p>0–100 for November to May: 40% monsoon rain vs normal (IMD), 30% reservoirs vs normal (CWC),
-            20% drought outlook (ML model), 10% groundwater stress (CGWB). Below 25 low, 75+ severe.</p></details>
       </div>
 
       <div class="filters">
@@ -93,14 +90,13 @@
       <div class="scroll"><table>
         <thead><tr><th id="th-level"></th><th id="th-metric">Safe</th><th>Samples</th></tr></thead>
         <tbody id="rows"></tbody></table></div>
-      <small class="src">Data: CGWB · Limits: BIS IS 10500:2012 · Predictions are indicative</small>
       </div>
     <div id="p-params"><table><thead><tr><th>Parameter</th><th>Limit</th><th>Mean</th><th>Exceed</th></tr></thead>
       <tbody id="params"></tbody></table></div>
     <div id="p-models">
       <p id="model-inputs"></p>
       <h3>Water quality model</h3><div id="model-quality"></div>
-      <h3>Scarcity model</h3><p id="model-scarcity-line"></p><div id="model-scarcity"></div>
+      <h3>Scarcity model</h3><div id="model-scarcity"></div>
     </div>
     <div id="p-add">
     <h3>Recent independent tests</h3><ul id="recent"></ul>
@@ -127,6 +123,6 @@
   </main>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=2026-12-07b"></script>
+  <script src="app.js?v=2026-12-07d"></script>
 </body>
 </html>

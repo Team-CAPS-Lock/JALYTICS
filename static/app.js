@@ -2,9 +2,7 @@
 // Tabs and mode switching live in index.html / style.css (body class "scarcity", radio-button tabs).
 
 // ---------- Settings ----------
-
 const LEVELS = ['state', 'district', 'mandal'];
-
 // Readings a person can enter for an independent sample (same list as FEATURES in main.py)
 const FEATURES = ['ph', 'Conductivity', 'Sodium', 'Bicarbonate', 'Carbonate', 'Alkalinity', 'Iron', 'Hardness', 'Solids', 'Sulfate', 'Chloride'];
 
@@ -19,7 +17,6 @@ const GEO = {
 const GREY = '#cfd8dc';   // colour for "no data"
 
 // ---------- What the page remembers ----------
-
 const map = L.map('map', { zoomSnap: 0.25 });
 const geoFiles = {};       // boundary files already downloaded
 let path = [];             // regions opened so far, e.g. [{ level: 'state', name: 'Punjab' }]
@@ -37,12 +34,19 @@ let scarcityList = [];     // scarcity risk per district, from /api/scarcity
 let mandalScarcity = [];   // scarcity risk per mandal of the open district, from /api/scarcity/mandals
 
 // ---------- Small helpers ----------
-
-function byId(id) { return document.getElementById(id); }
-function key(name) { return String(name || '').trim().toLowerCase(); }
-function escapeHtml(text) { return String(text).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'); }
+function byId(id) {
+  return document.getElementById(id);
+}
+function key(name) {
+  return String(name || '').trim().toLowerCase();
+}
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+}
 function percent(value) { return value == null ? '–' : value + '%'; }
-function number(value) { return value.toLocaleString('en-IN'); }
+function number(value) {
+  return value.toLocaleString('en-IN');
+}
 // Role chosen in the header menu; every change sent to the API carries it, and the server decides what it may do
 function role() { return byId('role').value; }
 
@@ -100,21 +104,27 @@ function tooltip(region) {
     .filter(p => region.exceed[p] > 0)
     .sort((a, b) => region.exceed[b] - region.exceed[a]).slice(0, 2);
   if (broken.length > 0) html += '<br>Most exceeded: ' + broken.map(p => `${limits[p].label} ${region.exceed[p]}%`).join(', ');
+  if (region.neighbours) html += '<br><em>Estimated from</em> ' + region.neighbours.map(n => `${escapeHtml(n.name)} (${n.km} km)`).join(', ');
   return html;
 }
 
 // ---------- Map ----------
-
 async function loadGeo(level) {
-  if (!geoFiles[level]) geoFiles[level] = await (await fetch(GEO[level].url)).json();
-  return geoFiles[level];
+  return geoFiles[level] ??= await (await fetch(GEO[level].url)).json();
+}
+
+// The current view as URL parameters: the opened regions, the independent tests switch and the year
+function viewQuery() {
+  const query = new URLSearchParams();
+  for (const p of path) query.set(p.level, p.name);
+  query.set('independent', byId('independent').checked);
+  if (byId('year').value) query.set('year', byId('year').value);
+  return query;
 }
 
 // Draw the current level and stream its results
 async function show() {
-  const level = LEVELS[path.length];
-  const cfg = GEO[level];
-  const parent = path[path.length - 1];
+  const level = LEVELS[path.length], cfg = GEO[level], parent = path[path.length - 1];
   if (source) source.close();
   stats = {};
   shapes = {};
@@ -135,10 +145,7 @@ async function show() {
     },
   }).addTo(map);
   if (features.length > 0) map.fitBounds(layer.getBounds());
-  if (level === 'mandal') {
-    const query = new URLSearchParams({ state: path[0].name, district: path[1].name });
-    mandalScarcity = await (await fetch('/api/scarcity/mandals?' + query)).json();
-  }
+  if (level === 'mandal') mandalScarcity = await (await fetch('/api/scarcity/mandals?' + new URLSearchParams({ state: path[0].name, district: path[1].name }))).json();
   if (metric === 'scarcity') colorScarcity();
   render();
   startStream(level);
@@ -146,11 +153,7 @@ async function show() {
 
 // Results arrive one region at a time (Server-Sent Events); colour each region as it comes in
 function startStream(level) {
-  const query = new URLSearchParams();
-  for (const p of path) query.set(p.level, p.name);
-  query.set('independent', byId('independent').checked);
-  if (byId('year').value) query.set('year', byId('year').value);
-  source = new EventSource(`/api/stream/${level}?${query}`);
+  source = new EventSource(`/api/stream/${level}?${viewQuery()}`);
   byId('status').textContent = 'Predicting…';
   source.onmessage = event => {
     const region = JSON.parse(event.data);
@@ -160,17 +163,23 @@ function startStream(level) {
     render();
   };
   source.addEventListener('done', () => {
-    source.close();
-    const data = byId('independent').checked ? 'Official + independent' : 'Official data';
-    byId('status').textContent = `Predicted ${new Date().toLocaleTimeString('en-IN', { timeStyle: 'short' })} · ${data}`;
-    byId('predict').disabled = false;
+    source.close(); byId('predict').disabled = false;
+    byId('status').textContent = `Predicted ${new Date().toLocaleTimeString('en-IN', { timeStyle: 'short' })}`;
   });
-  source.onerror = () => {
-    source.close();
-    byId('status').textContent = 'Connection lost';
-    byId('predict').disabled = false;
-  };
+  source.onerror = () => { source.close(); byId('status').textContent = 'Connection lost'; byId('predict').disabled = false; };
 }
+
+// Estimate the grey regions of this view from their nearest regions with samples (only when the button is clicked)
+byId('estimate').onclick = async () => {
+  const level = LEVELS[path.length];
+  const rows = await (await fetch(`/api/estimate/${level}?${viewQuery()}`)).json();
+  for (const region of rows) {
+    stats[key(region.name)] = region;
+    shapes[key(region.name)]?.setStyle({ fillColor: regionColor(region), color: '#37474f', dashArray: '4 3' }).setTooltipContent(tooltip(region));
+  }
+  byId('status').textContent = rows.length ? `Estimated ${rows.length} empty ${level}${rows.length > 1 ? 's' : ''} from neighbours` : 'No empty region close enough to estimate';
+  render();
+};
 
 // Clicking a state or district opens it; clicking a mandal selects it for new samples
 function openRegion(name) {
@@ -181,16 +190,12 @@ function openRegion(name) {
     selectedMandal = { state: path[0].name, district: path[1].name, mandal: name };
     byId('sel').textContent = `Adding to ${name}, ${path[1].name}`;
     byId('sel').className = 'on';
-    byId('t-add').checked = true;                                   // open the "Add test results" tab
-    byId('p-add').scrollIntoView({ block: 'nearest' });
+    byId('t-add').checked = true; byId('p-add').scrollIntoView({ block: 'nearest' });   // open the "Add test results" tab
   }
 }
 
 function recolor() {
-  for (const region of Object.values(stats)) {
-    const shape = shapes[key(region.name)];
-    if (shape) shape.setStyle({ fillColor: regionColor(region) });
-  }
+  for (const region of Object.values(stats)) shapes[key(region.name)]?.setStyle({ fillColor: regionColor(region) });
   if (metric === 'scarcity') colorScarcity();
 }
 
@@ -221,7 +226,6 @@ function colorScarcity() {
 }
 
 // ---------- Mode: water quality or scarcity ----------
-
 // One place that changes what the page shows. CSS reads the body class "scarcity" to swap the hero and the tab style.
 function setMetric(value) {
   metric = value;
@@ -233,7 +237,6 @@ function setMetric(value) {
 }
 
 // ---------- Story column ----------
-
 // Regions sorted worst first; regions with no value go last
 function sortedRegions() {
   const regions = Object.values(stats);
@@ -295,7 +298,7 @@ function renderTable(regions) {
   byId('rows').innerHTML = regions
     .filter(r => r.name.toLowerCase().includes(search))
     .map(r => `<tr data-name="${escapeHtml(r.name)}">
-      <td><i style="background:${regionColor(r)}"></i>${escapeHtml(r.name)}</td>
+      <td><i style="background:${regionColor(r)}"></i>${escapeHtml(r.name)}${r.estimated ? ' <small>(est.)</small>' : ''}</td>
       <td>${metric === 'scarcity' ? (valueOf(r) ?? '–') : percent(valueOf(r))}</td><td>${number(r.samples)}</td></tr>`)
     .join('');
 }
@@ -363,7 +366,6 @@ function renderScarcity() {
 }
 
 // ---------- Controls ----------
-
 // The two tabs above the hero: water quality (back to "Within limits") or scarcity
 byId('modes').onclick = event => {
   const mode = event.target.dataset.mode;
@@ -441,7 +443,6 @@ async function loadLists() {
 }
 
 // ---------- Models and evaluation ----------
-
 // One table: the four evaluation metrics as rows, the four regions as columns. Each row is [label, API key, fallback key].
 function metricTable(items, keys) {
   const head = items.map(m => `<th title="${escapeHtml(m.note)}">${m.title}</th>`).join('');
@@ -453,16 +454,16 @@ function renderModels(models) {
   const { classes, regions } = models.quality;
   const quality = Object.entries(regions).map(([id, m]) => ({ title: id, note: m.trained_on, metrics: m.metrics || { Accuracy: m.test_accuracy, 'F1 (macro)': m.macro_f1, 'Recall (macro)': m.poor_recall } }));
   const scarcity = models.scarcity.results.map(r => ({ title: r.region, note: 'scarcity model', metrics: r.metrics || { Accuracy: r['model accuracy'], Recall: r['model recall'], 'ROC AUC': r['model AUC'] } }));
-  const aucs = models.scarcity.results.map(r => r['model AUC']);
   byId('model-inputs').innerHTML = `Random Forest per region, own inputs → ${classes.join(' / ')}<br>` + Object.entries(regions).map(([id, m]) => `<b>${id}</b> (${m.model_inputs.length}): ${m.model_inputs.map(f => f === 'ph' ? 'pH' : f).join(', ')}`).join('<br>');
-  byId('model-quality').innerHTML = metricTable(quality, [['Accuracy', 'Accuracy'], ['Precision', 'Precision (macro)'], ['Recall', 'Recall (macro)'], ['F1', 'F1 (macro)']]) + `<small>Precision, recall and F1 are macro averages over ${classes.join(' / ')}</small>`;
-  byId('model-scarcity-line').textContent = `Scarcity outlook: Random Forest, AUC ${Math.min(...aucs)}–${Math.max(...aucs)}`;
+  byId('model-quality').innerHTML = metricTable(quality, [['Accuracy', 'Accuracy'], ['Precision', 'Precision (macro)'], ['Recall', 'Recall (macro)'], ['F1', 'F1 (macro)']]);
   byId('model-scarcity').innerHTML = metricTable(scarcity, [['Accuracy', 'Accuracy'], ['Precision', 'Precision'], ['Recall', 'Recall'], ['F1', 'F1']]);
 }
 
 // ---------- Independent samples ----------
-
-function say(text, isError) { byId('msg').textContent = text; byId('msg').className = isError ? 'err' : ''; }
+function say(text, isError) {
+  byId('msg').textContent = text;
+  byId('msg').className = isError ? 'err' : '';
+}
 
 // A row from the form or a CSV file. Location comes from the row, or else from the selected mandal.
 function toSample(row) {
@@ -562,7 +563,6 @@ byId('csv').onchange = async event => {
 };
 
 // ---------- Start ----------
-
 loadLists();
 loadScarcity();
 loadRecent();

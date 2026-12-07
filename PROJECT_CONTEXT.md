@@ -312,6 +312,7 @@ formula as the notebook.
 | `POST /api/samples?role=user\|admin` | Adds public test results: a JSON list (1-10,000) of `{state, district, mandal, ph, Conductivity, Sodium, Bicarbonate, Carbonate, Alkalinity, Iron, Hardness, Solids, Sulfate, Chloride}`. Readings are optional, must be >= 0, and pH must be 0-14 |
 | `PUT /api/samples/{id}?role=admin` | Changes one public test through the stored procedure `update_sample` (`dbms.sql`) |
 | `DELETE /api/samples/{id}?role=admin` | Deletes one public test; the trigger `samples_before_delete` first copies it to `samples_deleted` |
+| `GET /api/estimate/{level}?state=&district=&year=&independent=` | Estimates for the regions of a view with no samples, from their 3 nearest regions with samples (button "Estimate empty areas") |
 | `GET /data`, `GET /data/{file}` | Public data explorer (below) |
 | `GET /geo/*.geojson`, `GET /` | Map boundaries and the web page |
 
@@ -374,11 +375,12 @@ Files: `static/index.html`, `static/app.js`, `static/style.css`.
   - Predicted Poor (model)
   - Scarcity score, coming dry season (model): every district and mandal in India
   - % exceeding each of the 12 BIS limits (including Chloride)
+- **Estimate empty areas** button: `GET /api/estimate/{level}` finds the regions of the current view that have no samples and estimates each from its 3 nearest regions that have samples (centre to centre, at most 300 km for states, 150 km for districts, 60 km for mandals). The neighbours' samples are scored with the model of the empty region's own state, and each neighbour counts in proportion to 1 / distance. Estimated regions get a dashed outline, "(est.)" in the table and a tooltip naming the neighbours and their distance; they add no samples to the totals.
 - **Filters:** year (2000-2025), "Independent tests" switch, "Street map" switch (OpenStreetMap), region search
 - **KPI cards:** within-limits % with a stacked **Good / Moderate / Poor bar**, samples and regions, worst parameter,
   unusual samples
 - **Scarcity outlook card:** average score, regions at severe level (75+), the 5 most at risk for the current view, a
-  "Show on map" button and a short "How the score works" note
+  "Show on map" button
 - **Region table:** sorted worst-first, with CSV download and print. Clicking a row works like clicking the map.
 - **Tooltips:** class split, scarcity score, unusual samples, pH / TDS / EC, and the top 3 broken limits
 - **Collapsed sections** (one open at a time): Parameters (BIS limit, mean, % exceeding), Models, Recent independent
@@ -386,7 +388,6 @@ Files: `static/index.html`, `static/app.js`, `static/style.css`.
 - **Data entry:** add-test form for a selected mandal, and a CSV upload with a template
 - **Independent samples:** after a successful add (or upload), the page switches on "Independent tests", resets the
   year and redraws, so new data shows at once, even for a state with no official data (for example Manipur)
-- **Footer:** data (CGWB), limits (BIS IS 10500:2012), and a note that predictions are indicative
 
 `app.js` is kept at **569 lines on purpose** (team rule: the same amount of JS). It is written in a **simple style**: plain named functions, `if` statements instead of nested shortcuts,
 and English comments. It was tested end to end with a browser script (drill-down, every view, search, year filter,

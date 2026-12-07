@@ -118,12 +118,17 @@ Water scarcity:
 - `POST /api/samples?role=` - add independent samples (see below).
 - `PUT /api/samples/{id}?role=admin` - change one independent sample (calls the stored procedure `update_sample`).
 - `DELETE /api/samples/{id}?role=admin` - delete one independent sample (the trigger `samples_before_delete` keeps a copy).
+- `GET /api/estimate/{level}?state=&district=&independent=&year=` - estimates for the regions of a view that have no samples (see below).
 - `GET /data` - public data explorer: every data file with size, rows, columns, description, preview, search and download.
 
 ### Limits
 
 Limits are the BIS IS 10500:2012 permissible limits (in the absence of an alternate source). Edit `LIMITS` in `main.py` to change them.
 Conductivity has no BIS limit, so it is not in `LIMITS`. The Chloride reading and its limit are shown as a limit breach (the old chloride-class team model was removed from the app).
+
+## Regions with no samples
+
+**Estimate empty areas** (button above the map, only on click): `GET /api/estimate/{level}` finds the regions of the current view that have no samples and estimates each from its 3 nearest regions that have samples (centre to centre, at most 300 km for states, 150 km for districts, 60 km for mandals). The neighbours' samples are scored with the model of the empty region's own state, and each neighbour counts in proportion to 1 / distance. Estimated regions get a dashed outline, "(est.)" in the table and a tooltip naming the neighbours and their distance; they add no samples to the totals.
 
 ## Independent test results
 
