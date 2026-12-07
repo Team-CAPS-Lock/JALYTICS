@@ -48,7 +48,7 @@ the official data unless the viewer turns them on.
 | Local project folder | `C:\Users\HP\Downloads\water-dashboard` (not a git clone, files are copied into the repo) |
 | Home server | Mac mini, `~/server/apps/jalytics` (files are copied there over SSH, see section 8) |
 | Data files (public) | https://jalytics.teentechindia.com/data |
-| Architecture diagram | `docs/architecture.svg` (and `.png`) in the repo |
+| Diagrams | `docs/`: architecture (SVG + PNG), ER diagram, database schema, repository structure (PNG) |
 
 ### Repo layout
 
@@ -57,7 +57,8 @@ The offline build steps (cleaning the raw CGWB files into `data/samples.csv`, bu
 ```
 JALYTICS/
 ├── main.py                 # FastAPI app: API, live predictions, serves the web page and /data
-├── load_db.py              # fills MySQL from data/ and models/ (run after setting up MySQL and after data changes)
+├── load_db.py              # builds MySQL from dbms.sql and fills it (run after setting up MySQL and after data changes)
+├── dbms.sql                # 11 tables in third normal form, stored procedure update_sample, trigger samples_before_delete
 ├── requirements.txt        # scikit-learn pinned to 1.9.1 (the .pkl files need it)
 ├── models/
 │   ├── north_model.pkl, south_model.pkl, west_model.pkl, east_model.pkl   # regional water-quality models, own inputs each
@@ -82,7 +83,7 @@ JALYTICS/
 │   ├── imd/, weather/                    # download caches (not in git, not shown in /data)
 ├── static/                 # index.html, app.js, style.css, independent_template.csv
 ├── geo/                    # map boundaries: states, districts, mandals (GeoJSON)
-├── docs/                   # architecture.svg / .png
+├── docs/                   # architecture.svg / .png, er_diagram.png, database_schema.png, repo_structure.png
 └── _archive/               # old files, local only (gitignored)
 ```
 
@@ -339,19 +340,27 @@ read-only. The big download caches `data/imd/` and `data/weather/` are not shown
 
 - **MySQL only** (the team decided against SQLite). The code uses SQLAlchemy and PyMySQL, and the connection comes
   from the `DATABASE_URL` environment variable. The app refuses to start without it.
-- `python load_db.py` fills it (each table is replaced on every run). Run it once after setting up MySQL, and again
-  whenever `data/samples.csv`, the scarcity feature CSVs or `models/scarcity_info.json` change.
+- **Third normal form**, 11 tables, all defined in `dbms.sql` (ER diagram `docs/er_diagram.png`, schema `docs/database_schema.png`). Run `python load_db.py` once after setting up MySQL, and again whenever `data/samples.csv`, the scarcity feature CSVs or `models/scarcity_info.json` change.
 
-| Table | Content | Source |
-|---|---|---|
-| `official_samples` | CGWB samples | `data/samples.csv` |
-| `scarcity_features_district` | scarcity model inputs per district (+ its state's reservoir figure) | `data/scarcity_features_district.csv` |
-| `scarcity_features_mandal` | each mandal's own monsoon rain vs normal | `data/scarcity_features_mandal.csv` |
-| `scarcity_info` | description of the scarcity model (one JSON text) | `models/scarcity_info.json` |
-| `samples` | independent public tests, written by the website, never touched by `load_db.py` | created automatically on first start |
-| `samples_deleted` | copy of every deleted public test (filled by the trigger) | `dbms.sql`, run by `main.py` on every start |
+| Table | Rows | Holds | Primary key; foreign key |
+|---|---|---|---|
+| `states` | 34 | state names | `state_id` |
+| `districts` | 629 | district names | `district_id`; `state_id` -> `states` |
+| `mandals` | 7,615 | mandal names | `mandal_id`; `district_id` -> `districts` |
+| `wells` | 23,815 | CGWB stations (name, latitude, longitude) | `well_id`; `mandal_id` -> `mandals` |
+| `official_samples` | 171,513 | year and 18 readings of each CGWB sample (read-only) | `sample_id`; `well_id` -> `wells` |
+| `samples` | grows | public tests: 11 readings, time added | `id`; `mandal_id` -> `mandals` |
+| `samples_deleted` | grows | copy of every deleted public test (the trigger) | `archive_id`; `mandal_id` -> `mandals` |
+| `scarcity_state` | 33 | scarcity region and reservoir storage vs normal | `state_id` (also FK) |
+| `scarcity_district` | 587 | the 10 scarcity model inputs | `district_id` (also FK) |
+| `scarcity_mandal` | 6,347 | monsoon rain vs normal | `mandal_id` (also FK) |
+| `scarcity_info` | 1 | dry season + scarcity model description (JSON) | `info_id` |
 
-- **CRUD, roles, procedure and trigger.** Public tests have full CRUD: create `POST /api/samples`, read `GET /api/independent`, update `PUT /api/samples/{id}`, delete `DELETE /api/samples/{id}`. The header menu picks Regular user or Admin and every change carries `role=`; `RIGHTS` in `main.py`: a user may create, an admin may also update and delete (else HTTP 403). The role is chosen, not proven (no login). `dbms.sql` holds the stored procedure `update_sample` (checks values, raises errors with SIGNAL, updates) and the trigger `samples_before_delete` (BEFORE DELETE, copies the row into `samples_deleted`); `main.py` installs it on every start. Creating the trigger needs `SET PERSIST log_bin_trust_function_creators = 1` once as root (binary logging is on).
+**Third normal form.** Every fact is stored once, with the place it belongs to: place names only in `states`, `districts`, `mandals` (a sample points to its well, a well to its mandal); a state's scarcity region and reservoir figure once in `scarcity_state` (they used to be repeated on every district); the season once in `scarcity_info`. Names compare ignoring case (`utf8mb4_0900_as_ci`), and a name is unique within its parent, so "NALGONDA" and "Nalgonda" are one district. Foreign keys refuse a sample for an unknown well and the deletion of a place that still has data. `main.py` reads through joins and returns the same columns as before; every API answer was compared with the earlier layout and found equal.
+
+`python load_db.py` builds the database from `dbms.sql` (tables, the procedure `update_sample` and the trigger `samples_before_delete`) and fills it: new place names are added (existing ones keep their ids), the data tables (wells, official samples, scarcity) are rebuilt, and the public tests are never touched. A database of the earlier layout is converted, keeping its public tests.
+
+- **CRUD, roles, procedure and trigger.** Public tests have full CRUD: create `POST /api/samples`, read `GET /api/independent`, update `PUT /api/samples/{id}`, delete `DELETE /api/samples/{id}`. The header menu picks Regular user or Admin and every change carries `role=`; `RIGHTS` in `main.py`: a user may create, an admin may also update and delete (else HTTP 403). The role is chosen, not proven (no login). `dbms.sql` holds the stored procedure `update_sample` (checks values, raises errors with SIGNAL, updates) and the trigger `samples_before_delete` (BEFORE DELETE, copies the row into `samples_deleted`); `load_db.py` installs them with the tables. Creating the trigger needs `SET PERSIST log_bin_trust_function_creators = 1` once as root (binary logging is on).
 - **phpMyAdmin** runs on the home server for the team: http://100.87.25.47:8090 (Tailscale only, launchd `com.jalytics.phpmyadmin`, `php -S` on the Tailscale address, MySQL over `/tmp/mysql.sock`; config `/opt/homebrew/etc/phpmyadmin.config.inc.php`).
 - Example: `DATABASE_URL=mysql+pymysql://jalytics:PASSWORD@127.0.0.1:3306/jalytics?charset=utf8mb4`
 

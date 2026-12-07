@@ -11,7 +11,8 @@ FastAPI streams results from the water-quality models and the water scarcity mod
 ```
 JALYTICS/
 ├── main.py            # FastAPI app: API, live predictions, web page, /data explorer
-├── load_db.py         # fills MySQL from data/ and models/
+├── load_db.py         # builds MySQL from dbms.sql and fills it from data/ and models/
+├── dbms.sql           # 11 tables in third normal form, stored procedure, trigger
 ├── requirements.txt   # scikit-learn 1.9.1 is required by the .pkl files
 ├── models/            # north/south/west/east_model.pkl (regional water-quality models), anomaly.pkl,
 │                      # quality_models.json, scarcity_<region>.pkl, scarcity_info.json
@@ -20,13 +21,15 @@ JALYTICS/
 ├── data/              # not in git: download from https://jalytics.teentechindia.com/data
 ├── geo/               # states.geojson (ST_NM), districts.geojson (DISTRICT, ST_NM), mandals.geojson (MANDAL, DISTRICT)
 ├── static/            # index.html, app.js, style.css (vanilla JS + Pico CSS, no build step), independent_template.csv
-└── docs/              # architecture diagram
+└── docs/              # architecture, ER diagram, database schema, repository structure (PNG)
 ```
+
+![Repository structure](docs/repo_structure.png)
 
 ```bash
 pip install -r requirements.txt
 export DATABASE_URL=mysql+pymysql://jalytics:PASSWORD@127.0.0.1:3306/jalytics   # MySQL is required
-python load_db.py                    # fills MySQL (first time, and after data changes)
+python load_db.py                    # builds and fills MySQL (first time, and after data changes)
 uvicorn main:app --reload            # http://localhost:8000
 ```
 
@@ -48,7 +51,7 @@ The download caches `data/imd/` and `data/weather/` are not in git either; the o
 ## How it works
 
 
-Everything the server uses is in MySQL with library SQLAlchemy (`python load_db.py` fills it): the official samples, the two scarcity feature tables and the scarcity model description. Independent tests are in their own table, `samples`.
+Everything the server uses is in MySQL, read with SQLAlchemy; `python load_db.py` builds and fills it (see Database below).
 
 `GET /api/stream/{state|district|mandal}?state=..&district=..` sends one Server-Sent Event per region as the models score it, then a final `done` event. The UI colours each region as its event arrives. Water quality is predicted live for every region in the stream. The water scarcity score is predicted live on every request: the 4 scarcity models give the dry-season outlook (`predict_proba`) and `main.py` combines it into the 0-100 score (40% monsoon rain, 30% reservoirs, 20% outlook, 10% groundwater), exactly as `notebooks/Scarcity_Model.ipynb` does.
 
@@ -71,7 +74,7 @@ Four regional Random Forests (`models/north_model.pkl`, `south_model.pkl`, `west
 - Each region reports `good_pct`, `moderate_pct`, `poor_pct`; `safe_pct` = 100 - `poor_pct` (within permissible limits).
 - Details are served at `GET /api/model`.
 
-The North model is retrained offline (it excludes the South, West, East and North-East states, so it reproduces the saved model exactly: 18,885 rows, 3,816 wells) and the anomaly detector. After the data or models change, run `python load_db.py` and restart the server.
+Each model is trained in its notebook; the anomaly detector is trained offline. After the data or models change, run `python load_db.py` and restart the server.
 
 #### Full test metrics
 
@@ -130,24 +133,51 @@ Conductivity has no BIS limit, so it is not in `LIMITS`. The Chloride reading an
 
 **Estimate empty areas** (button above the map, only on click): `GET /api/estimate/{level}` finds the regions of the current view that have no samples and estimates each from its 3 nearest regions that have samples (centre to centre, at most 300 km for states, 150 km for districts, 60 km for mandals). The neighbours' samples are scored with the model of the empty region's own state, and each neighbour counts in proportion to 1 / distance. Estimated regions get a dashed outline, "(est.)" in the table and a tooltip naming the neighbours and their distance; they add no samples to the totals.
 
+## Database
+
+MySQL 8, in third normal form: 11 tables, 1 stored procedure, 1 trigger, all defined in `dbms.sql`.
+
+![ER diagram](docs/er_diagram.png)
+
+![Database schema](docs/database_schema.png)
+
+| Table | Rows | Holds | Primary key; foreign key |
+|---|---|---|---|
+| `states` | 34 | state names | `state_id` |
+| `districts` | 629 | district names | `district_id`; `state_id` -> `states` |
+| `mandals` | 7,615 | mandal names | `mandal_id`; `district_id` -> `districts` |
+| `wells` | 23,815 | CGWB stations (name, latitude, longitude) | `well_id`; `mandal_id` -> `mandals` |
+| `official_samples` | 171,513 | year and 18 readings of each CGWB sample (read-only) | `sample_id`; `well_id` -> `wells` |
+| `samples` | grows | public tests: 11 readings, time added | `id`; `mandal_id` -> `mandals` |
+| `samples_deleted` | grows | copy of every deleted public test (the trigger) | `archive_id`; `mandal_id` -> `mandals` |
+| `scarcity_state` | 33 | scarcity region and reservoir storage vs normal | `state_id` (also FK) |
+| `scarcity_district` | 587 | the 10 scarcity model inputs | `district_id` (also FK) |
+| `scarcity_mandal` | 6,347 | monsoon rain vs normal | `mandal_id` (also FK) |
+| `scarcity_info` | 1 | dry season + scarcity model description (JSON) | `info_id` |
+
+**Third normal form.** Every fact is stored once, with the place it belongs to: place names only in `states`, `districts`, `mandals` (a sample points to its well, a well to its mandal); a state's scarcity region and reservoir figure once in `scarcity_state` (they used to be repeated on every district); the season once in `scarcity_info`. Names compare ignoring case (`utf8mb4_0900_as_ci`), and a name is unique within its parent, so "NALGONDA" and "Nalgonda" are one district. Foreign keys refuse a sample for an unknown well and the deletion of a place that still has data. `main.py` reads through joins and returns the same columns as before; every API answer was compared with the earlier layout and found equal.
+
+`python load_db.py` builds the database from `dbms.sql` (tables, the procedure `update_sample` and the trigger `samples_before_delete`) and fills it: new place names are added (existing ones keep their ids), the data tables (wells, official samples, scarcity) are rebuilt, and the public tests are never touched. A database of the earlier layout is converted, keeping its public tests.
+
 ## Independent test results
 
 Anyone can add results from the side panel. They can enter one sample for a mandal they click on the map, or upload a CSV in bulk using `static/independent_template.csv`. CSV rows without state, district and mandal go to the selected mandal.
 
-- Independent results are stored only in MySQL (table `samples` in the `DATABASE_URL` database, created on start). `data/samples.csv` is never changed.
+- Independent results are stored only in MySQL (table `samples`, linked to its mandal). `data/samples.csv` is never changed. A test for a place not yet in the database adds that state, district or mandal.
 - After an add, the page switches on "Include independent tests", resets the year and redraws, so new data shows at once (for example Manipur, which has no official data).
 - `POST /api/samples` takes a JSON list of samples, up to 10,000 per request. A location is required. Every reading is optional, but must be 0 or more, and pH must be between 0 and 14.
 - **Roles.** The header menu picks *Regular user* or *Admin*, and every change sent to the API carries it as `role=user` or
   `role=admin`. `RIGHTS` in `main.py` says what each role may do: a regular user may add samples; an admin may also edit
   and delete them (Edit / Delete next to each recent test). Anything else gets HTTP 403. The role is chosen, not proven:
   it shows role-based permissions, it is not a login.
-- **Stored procedure and trigger** (`dbms.sql`, installed by `main.py` on every start):
+- **Stored procedure and trigger** (`dbms.sql`, installed by `load_db.py` with the tables):
   - `update_sample(id, state, district, mandal, 11 readings)` checks the values (location required, pH 0-14, readings
-    0 or more) and updates the row, raising an error with `SIGNAL` otherwise. `PUT /api/samples/{id}` calls it.
+    0 or more), finds or adds the mandal, and updates the row, raising an error with `SIGNAL` otherwise.
+    `PUT /api/samples/{id}` calls it.
   - `samples_before_delete` (BEFORE DELETE on `samples`) copies the row into `samples_deleted` with the time of
     deletion, so a delete can be undone.
   - With binary logging on (MySQL's default), creating the trigger needs `SET PERSIST log_bin_trust_function_creators = 1`
-    once, as root. Without it the app still starts and prints a warning, and deletes are not archived.
+    once, as root. Without it `load_db.py` prints a warning and deletes are not archived.
 - **Include independent tests** toggle:
   - Off: the model runs on official data only.
   - On: official and independent samples are combined before the model runs. Tooltips show how many samples were independent.
@@ -168,4 +198,4 @@ The live site runs on a home server (Mac mini) behind a Cloudflare tunnel. Files
 
 ## Offline build steps
 
-The offline build steps (cleaning the raw CGWB files into `data/samples.csv`, building the mandal map, preparing the scarcity inputs, retraining the North model, computing the evaluation metrics) are kept by the team outside this repository. The repository contains everything needed to run the app: `main.py`, `load_db.py`, `models/`, `geo/`, `static/` and `notebooks/`; the data files are on https://jalytics.teentechindia.com/data.
+The offline build steps (cleaning the raw CGWB files into `data/samples.csv`, building the mandal map, preparing the scarcity inputs, computing the evaluation metrics) are kept by the team outside this repository. The repository contains everything needed to run the app: `main.py`, `load_db.py`, `dbms.sql`, `models/`, `geo/`, `static/` and `notebooks/`; the data files are on https://jalytics.teentechindia.com/data.

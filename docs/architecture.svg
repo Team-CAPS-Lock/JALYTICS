@@ -75,11 +75,11 @@
 
   <!-- MySQL -->
   <rect x="590" y="110" width="410" height="132" rx="8" class="db"/>
-  <text x="606" y="136" font-size="15" font-weight="600" fill="#0f172a">MySQL 8</text><text x="984" y="136" class="label" text-anchor="end">SQLAlchemy</text>
-  <text x="606" y="160" class="code">official_samples</text><text x="984" y="160" class="label" text-anchor="end">171,513 CGWB samples</text>
-  <text x="606" y="181" class="code">samples</text><text x="984" y="181" class="label" text-anchor="end">independent tests</text>
-  <text x="606" y="202" class="code">scarcity_features_district / _mandal</text><text x="984" y="202" class="label" text-anchor="end">587 / 6,347</text>
-  <text x="606" y="223" class="code">scarcity_info</text><text x="984" y="223" class="label" text-anchor="end">score description</text>
+  <text x="606" y="136" font-size="15" font-weight="600" fill="#0f172a">MySQL 8</text><text x="984" y="136" class="label" text-anchor="end">11 tables, 3NF · SQLAlchemy</text>
+  <text x="606" y="160" class="code">states › districts › mandals › wells</text><text x="984" y="160" class="label" text-anchor="end">places</text>
+  <text x="606" y="181" class="code">official_samples</text><text x="984" y="181" class="label" text-anchor="end">171,513 CGWB samples</text>
+  <text x="606" y="202" class="code">samples · samples_deleted</text><text x="984" y="202" class="label" text-anchor="end">public tests · trigger</text>
+  <text x="606" y="223" class="code">scarcity_state / _district / _mandal / _info</text><text x="984" y="223" class="label" text-anchor="end">inputs</text>
 
   <!-- FastAPI -->
   <rect x="590" y="270" width="410" height="370" rx="10" class="main"/>
@@ -99,8 +99,8 @@
   <text x="610" y="482" class="code">GET  /api/stream/{level}</text><text x="980" y="482" class="label" text-anchor="end">SSE</text>
   <text x="610" y="504" class="code">GET  /api/scarcity · /api/scarcity/mandals</text>
   <text x="610" y="526" class="code">GET  /api/limits · /api/years · /api/model</text>
-  <text x="610" y="548" class="code">GET  /api/independent</text>
-  <text x="610" y="570" class="code">POST /api/samples</text><text x="980" y="570" class="label" text-anchor="end">add tests</text>
+  <text x="610" y="548" class="code">GET  /api/independent · /api/estimate/{level}</text>
+  <text x="610" y="570" class="code">POST · PUT · DELETE /api/samples</text><text x="980" y="570" class="label" text-anchor="end">CRUD, ?role=</text>
   <text x="610" y="592" class="code">GET  /data · /docs</text><text x="980" y="592" class="label" text-anchor="end">data explorer · Swagger UI</text>
   <text x="610" y="614" class="code">GET  /geo/* · /  (static)</text>
 
@@ -116,9 +116,9 @@
     <text x="1166" y="402">Water quality · Scarcity</text>
     <text x="1166" y="424">Parameters · Models</text>
     <text x="1166" y="446">Year · independent tests</text>
-    <text x="1166" y="468">Predict again</text>
+    <text x="1166" y="468">Estimate empty areas</text>
     <text x="1166" y="490">CSV export · print</text>
-    <text x="1166" y="512">Add tests (form or CSV)</text>
+    <text x="1166" y="512">Add, edit, delete tests</text>
   </g>
   <text x="1166" y="620" class="label">vanilla JS · no build step</text>
 

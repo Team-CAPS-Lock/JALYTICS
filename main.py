@@ -5,9 +5,10 @@ region's own notebook in notebooks/. Each region has its own inputs, chosen from
 and all answer Good / Moderate / Poor (BIS IS 10500). An Isolation Forest (models/anomaly.pkl) flags unusual samples.
 Model details are served at /api/model.
 
-All data is read from MySQL (set DATABASE_URL); fill it with `python load_db.py`.
-Official CGWB samples are in the table official_samples (read-only here). Samples added by independent users go to
-the table samples and are only included when the UI asks for them. Independent samples have full CRUD
+All data is read from MySQL (set DATABASE_URL), a database in third normal form defined in dbms.sql; build and fill
+it with `python load_db.py`. Official CGWB samples (official_samples, read-only here) belong to a well, a well to a
+mandal, a mandal to a district and a district to a state. Samples added by independent users go to the table samples
+and are only included when the UI asks for them. Independent samples have full CRUD
 (POST / GET /api/independent / PUT / DELETE); updates go through the stored procedure update_sample and deletes are
 copied to samples_deleted by a trigger (both in dbms.sql). Changing or deleting needs role=admin.
 """
@@ -27,9 +28,8 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ConfigDict, Field, create_model
 from sklearn.exceptions import InconsistentVersionWarning
-from sqlalchemy import (Column, DateTime, Float, Integer, MetaData, String, Table, create_engine, delete, func, insert,
-                        inspect, select, text)
-from sqlalchemy.exc import DBAPIError, NoSuchTableError
+from sqlalchemy import Float, MetaData, create_engine, delete, func, insert, select, text
+from sqlalchemy.exc import DBAPIError, InvalidRequestError
 
 # The anomaly and scarcity models were pickled with scikit-learn 1.9.0, so loading them under 1.9.1 warns once per
 # tree model. Only that one category is silenced.
@@ -88,17 +88,40 @@ def region(state) -> str:
 # Water scarcity score (notebooks/Scarcity_Model.ipynb): the model inputs per district and mandal and the model
 # description are in MySQL (load_db.py). The score is predicted from them on every request.
 db = create_engine(DATABASE_URL, pool_pre_ping=True)
-try:  # tables filled by load_db.py
-    official_table = Table("official_samples", MetaData(), autoload_with=db)
-    district_features_table = Table("scarcity_features_district", MetaData(), autoload_with=db)
-    mandal_features_table = Table("scarcity_features_mandal", MetaData(), autoload_with=db)
-    scarcity_info_table = Table("scarcity_info", MetaData(), autoload_with=db)
-except NoSuchTableError as missing:
-    raise SystemExit(f"Table {missing} is missing: run  python load_db.py  to fill the database")
-for table in (official_table, district_features_table, mandal_features_table):
+# The database is in third normal form (dbms.sql): states > districts > mandals > wells > official samples, public
+# tests per mandal, and each scarcity input with the place it describes. load_db.py builds and fills it.
+TABLES = ["states", "districts", "mandals", "wells", "official_samples", "samples", "samples_deleted",
+          "scarcity_state", "scarcity_district", "scarcity_mandal", "scarcity_info"]
+schema = MetaData()
+try:
+    schema.reflect(db, only=TABLES)
+except InvalidRequestError as missing:
+    raise SystemExit(f"{missing}\nRun  python load_db.py  to build the database")
+if "mandal_id" not in schema.tables["samples"].c:
+    raise SystemExit("The database has the older layout: run  python load_db.py  (it keeps the independent tests)")
+states_table, districts_table, mandals_table, wells_table = (schema.tables[t] for t in TABLES[:4])
+official_table, samples_table = schema.tables["official_samples"], schema.tables["samples"]
+scarcity_state_table, scarcity_district_table = schema.tables["scarcity_state"], schema.tables["scarcity_district"]
+scarcity_mandal_table, scarcity_info_table = schema.tables["scarcity_mandal"], schema.tables["scarcity_info"]
+for table in schema.tables.values():
     for column in table.c:
         if isinstance(column.type, Float):
             column.type.asdecimal = False  # MySQL DOUBLE would otherwise come back as Decimal, not float
+
+# Place names as columns of a query, and the joins that reach them
+STATE = states_table.c.name.label("state")
+DISTRICT = districts_table.c.name.label("district")
+MANDAL = mandals_table.c.name.label("mandal")
+MANDAL_PLACES = mandals_table.join(districts_table).join(states_table)       # a mandal with its district and state
+
+
+def where_place(query, state=None, district=None):
+    """Only the rows of one state, or of one district (MySQL compares the names ignoring case)."""
+    if state:
+        query = query.where(states_table.c.name == state.strip())
+    if district:
+        query = query.where(districts_table.c.name == district.strip())
+    return query
 
 
 
@@ -108,7 +131,8 @@ def query(statement) -> list:
         return con.execute(statement).all()
 
 
-SCARCITY_INFO = json.loads(query(select(scarcity_info_table.c.info))[0][0])  # model description for /api/model
+SEASON, info_text = query(select(scarcity_info_table.c.season, scarcity_info_table.c.info))[0]
+SCARCITY_INFO = json.loads(info_text)  # model description for /api/model
 
 # The four scarcity Random Forests (one per region), loaded once. They are only models; scores are predicted per request.
 SCARCITY_FEATURES = SCARCITY_INFO["inputs"]
@@ -141,14 +165,12 @@ def scarcity_score(rows):
 
 def district_scores(state=None, district=None) -> pd.DataFrame:
     """Reads the inputs of the districts from MySQL, predicts the drought outlook and scores them (every request)."""
-    t = district_features_table
-    q = select(t)
-    if state:
-        q = q.where(t.c.state == state.strip())
-    if district:
-        q = q.where(t.c.district == district.strip())
-    rows = pd.read_sql(q, db)
+    inputs = [c for c in scarcity_district_table.c if c.name != "district_id"]
+    q = (select(STATE, DISTRICT, scarcity_state_table.c.region, scarcity_state_table.c.reservoir_vs_normal_pct, *inputs)
+         .select_from(scarcity_district_table.join(districts_table).join(states_table).join(scarcity_state_table)))
+    rows = pd.read_sql(where_place(q, state, district), db)
     rows.columns = [str(c) for c in rows.columns]  # plain names, as the models were trained with
+    rows["season"] = SEASON
     rows["outlook_pct"] = 0.0
     for name, model in SCARCITY_MODELS.items():
         own = rows["region"] == name
@@ -166,13 +188,9 @@ def district_scores(state=None, district=None) -> pd.DataFrame:
 
 def mandal_scores(state=None, district=None) -> pd.DataFrame:
     """Mandals: their own monsoon rain from MySQL, the other inputs (and the outlook) from their district."""
-    t = mandal_features_table
-    q = select(t)
-    if state:
-        q = q.where(t.c.state == state.strip())
-    if district:
-        q = q.where(t.c.district == district.strip())
-    rows = pd.read_sql(q, db)
+    q = (select(STATE, DISTRICT, MANDAL, scarcity_mandal_table.c.monsoon_vs_normal_pct)
+         .select_from(scarcity_mandal_table.join(MANDAL_PLACES)))
+    rows = pd.read_sql(where_place(q, state, district), db)
     rows["monsoon_vs_normal_pct"] = rows["monsoon_vs_normal_pct"].round(1)
     parts = district_scores(state, district)[["state", "district", "outlook_pct", "stage_of_extraction",
                                               "reservoir_vs_normal_pct"]]
@@ -210,40 +228,18 @@ def scarcity_risk(level, g, risks):
 # Fills missing readings before the anomaly check (the water-quality Random Forests handle missing readings themselves)
 MEDIANS = pd.read_sql(select(*[official_table.c[c] for c in ANOMALY_INPUTS]), db).median()
 
-samples_table = Table(
-    "samples", MetaData(),
-    Column("id", Integer, primary_key=True),
-    *[Column(c, String(120), nullable=False) for c in LOCATION],
-    *[Column(f, Float) for f in FEATURES],
-    Column("created_at", DateTime, server_default=func.now()),
-)
-samples_table.metadata.create_all(db)  # creates the table on first start
-with db.begin() as con:  # adds reading columns that an older samples table does not have yet
-    have = {c["name"] for c in inspect(con).get_columns("samples")}
-    for f in FEATURES:
-        if f not in have:
-            con.exec_driver_sql(f"ALTER TABLE samples ADD COLUMN `{f}` DOUBLE NULL")
 
+def mandal_id(con, state, district, mandal) -> int:
+    """Id of a mandal, adding its state, district or mandal when the name is new (as the procedure update_sample does)."""
+    con.execute(text("INSERT IGNORE INTO states (name) VALUES (:name)"), {"name": state})
+    s = con.execute(text("SELECT state_id FROM states WHERE name = :name"), {"name": state}).scalar_one()
+    con.execute(text("INSERT IGNORE INTO districts (state_id, name) VALUES (:s, :name)"), {"s": s, "name": district})
+    d = con.execute(text("SELECT district_id FROM districts WHERE state_id = :s AND name = :name"),
+                    {"s": s, "name": district}).scalar_one()
+    con.execute(text("INSERT IGNORE INTO mandals (district_id, name) VALUES (:d, :name)"), {"d": d, "name": mandal})
+    return con.execute(text("SELECT mandal_id FROM mandals WHERE district_id = :d AND name = :name"),
+                       {"d": d, "name": mandal}).scalar_one()
 
-def run_sql_file(file):
-    """Runs a .sql file one statement at a time, like the mysql client does (it understands DELIMITER)."""
-    delimiter, lines = ";", []
-    with db.begin() as con:
-        for line in open(file, encoding="utf-8"):
-            if line.strip().upper().startswith("DELIMITER"):
-                delimiter = line.split()[1]
-            else:
-                lines.append(line)
-                if line.rstrip().endswith(delimiter):
-                    con.exec_driver_sql("".join(lines).rstrip()[:-len(delimiter)])
-                    lines = []
-
-
-# Table samples_deleted, stored procedure update_sample and trigger samples_before_delete (dbms.sql), on every start
-try:
-    run_sql_file("dbms.sql")
-except DBAPIError as problem:  # e.g. 1419: binary logging is on and log_bin_trust_function_creators is 0
-    print("dbms.sql was not fully installed:", problem.orig)
 
 # What each role may do with independent samples. The UI sends the role chosen in its header menu (?role=).
 RIGHTS = {"admin": {"create", "update", "delete"}, "user": {"create"}}
@@ -282,8 +278,14 @@ def add_samples(samples: list[Sample], role: Role = "user"):
     check_role(role, "create")
     if not 1 <= len(samples) <= MAX_UPLOAD:
         raise HTTPException(422, f"Send between 1 and {MAX_UPLOAD} samples at a time")
-    with db.begin() as con:
-        con.execute(insert(samples_table), [s.model_dump() for s in samples])
+    with db.begin() as con:   # one transaction: all samples are added, or none
+        ids, rows = {}, []
+        for s in samples:
+            place = (s.state, s.district, s.mandal)
+            if place not in ids:
+                ids[place] = mandal_id(con, *place)
+            rows.append({"mandal_id": ids[place], **s.model_dump(exclude=set(LOCATION))})
+        con.execute(insert(samples_table), rows)
     return {"added": len(samples)}
 
 
@@ -315,20 +317,18 @@ def delete_sample(sample_id: int, role: Role = "user"):
 
 
 def dataset(independent: bool, state=None, district=None, year=None) -> pd.DataFrame:
-    """Samples of one region, read from MySQL (MySQL compares the names ignoring case)."""
-    official = select(*[c for c in official_table.c if c.name != "station"])
-    for col, val in (("state", state), ("district", district)):
-        if val:
-            official = official.where(official_table.c[col] == val.strip())
+    """Samples of one region with their place names, read from MySQL."""
+    readings = [c for c in official_table.c if c.name not in ("sample_id", "well_id", "year")]
+    official = (select(STATE, DISTRICT, MANDAL, official_table.c.year, *readings)
+                .select_from(official_table.join(wells_table).join(MANDAL_PLACES)))
+    official = where_place(official, state, district)
     if year is not None:
         official = official.where(official_table.c.year == year)
     df = pd.read_sql(official, db).assign(source="official")
     if independent:
-        extra = select(*[samples_table.c[c] for c in LOCATION + FEATURES + ["created_at"]])
-        for col, val in (("state", state), ("district", district)):
-            if val:
-                extra = extra.where(samples_table.c[col] == val.strip())
-        extra = pd.read_sql(extra, db)
+        extra = (select(STATE, DISTRICT, MANDAL, *[samples_table.c[c] for c in FEATURES + ["created_at"]])
+                 .select_from(samples_table.join(MANDAL_PLACES)))
+        extra = pd.read_sql(where_place(extra, state, district), db)
         extra["year"] = pd.to_datetime(extra.pop("created_at")).dt.year  # missing params stay NaN
         if year is not None:
             extra = extra[extra["year"] == year]
@@ -397,7 +397,9 @@ def years():
 @app.get("/api/independent")
 def recent_independent(limit: int = 20):
     limit = max(1, min(limit, 200))
-    rows = pd.read_sql(select(samples_table).order_by(samples_table.c.id.desc()).limit(limit), db)
+    q = (select(samples_table.c.id, STATE, DISTRICT, MANDAL, *[samples_table.c[c] for c in FEATURES], samples_table.c.created_at)
+         .select_from(samples_table.join(MANDAL_PLACES)).order_by(samples_table.c.id.desc()).limit(limit))
+    rows = pd.read_sql(q, db)
     rows["created_at"] = rows["created_at"].astype(str)
     return json.loads(rows.to_json(orient="records"))  # NaN -> null
 
