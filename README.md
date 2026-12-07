@@ -15,8 +15,8 @@ JALYTICS/
 ├── requirements.txt   # scikit-learn 1.9.1 is required by the .pkl files
 ├── models/            # north/south/west/east_model.pkl (regional water-quality models), anomaly.pkl,
 │                      # quality_models.json, scarcity_<region>.pkl, scarcity_info.json
-├── notebooks/         # Regional_Quality_Models.ipynb (trains the 4 water-quality models), Scarcity_Model.ipynb
-│                      # (trains the scarcity models), and the teammates' regional notebooks
+├── notebooks/         # one notebook per region (North_India_Model, South_India_TheFinalOne, West_Central_India_
+│                      # Random_Forest, East_India_Random_Forest: each trains its region's model) + Scarcity_Model
 ├── data/              # not in git: download from https://jalytics.teentechindia.com/data
 ├── geo/               # states.geojson (ST_NM), districts.geojson (DISTRICT, ST_NM), mandals.geojson (MANDAL, DISTRICT)
 ├── static/            # index.html, app.js, style.css (vanilla JS + Pico CSS, no build step), independent_template.csv
@@ -57,7 +57,7 @@ Note: Fluoride and Nitrate are empty in the source CSVs, so they show as "no dat
 
 ### Water-quality models
 
-Four regional Random Forests (`models/north_model.pkl`, `south_model.pkl`, `west_model.pkl`, `east_model.pkl`), trained in `notebooks/Regional_Quality_Models.ipynb`. **Each region has its own inputs**, chosen from its own data: forward selection over every reading that is not part of the label, then the largest number of inputs (4 to 6) whose grouped cross-validated macro F1 is within one standard error of the region's best. `models/quality_models.json` describes each model: states, inputs, feature importance and test scores. All answer Good / Moderate / Poor. Missing readings are handled by the Random Forest itself. States in no list use the North model.
+Four regional Random Forests (`models/north_model.pkl`, `south_model.pkl`, `west_model.pkl`, `east_model.pkl`), each trained in its own notebook (`notebooks/North_India_Model.ipynb`, `South_India_TheFinalOne.ipynb`, `West_Central_India_Random_Forest.ipynb`, `East_India_Random_Forest.ipynb`; the last section of each trains the model the dashboard uses). **Each region has its own inputs**, chosen from its own data: forward selection over every reading that is not part of the label, then the largest number of inputs (4 to 6) whose grouped cross-validated macro F1 is within one standard error of the region's best. `models/quality_models.json` describes each model: states, inputs, feature importance and test scores. All answer Good / Moderate / Poor. Missing readings are handled by the Random Forest itself. States in no list use the North model.
 
 | Region | Inputs | Accuracy | Macro F1 | Poor recall |
 |---|---|---|---|---|

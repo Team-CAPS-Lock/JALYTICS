@@ -66,10 +66,11 @@ JALYTICS/
 │   ├── scarcity_north/south/west/east.pkl   # the four scarcity Random Forests
 │   └── scarcity_info.json  # scarcity model description (loaded into MySQL)
 ├── notebooks/
-│   ├── Regional_Quality_Models.ipynb     # chooses each region's inputs and trains the 4 water-quality models
+│   ├── North_India_Model.ipynb           # North India: last section trains models/north_model.pkl
+│   ├── West_Central_India_Random_Forest.ipynb   # West + Central India: trains models/west_model.pkl
 │   ├── Scarcity_Model.ipynb              # trains the 4 scarcity models and saves their inputs
-│   ├── East_India_Random_Forest.ipynb    # reference: teammate's East + North-East model
-│   └── South_India_TheFinalOne.ipynb     # reference: teammate's South India model
+│   ├── East_India_Random_Forest.ipynb    # East + North-East: last section trains models/east_model.pkl
+│   └── South_India_TheFinalOne.ipynb     # South India: last section trains models/south_model.pkl
 ├── data/
 │   ├── samples.csv                       # cleaned official samples (loaded into MySQL)
 │   ├── scarcity_features_district.csv, scarcity_features_mandal.csv   # scarcity model inputs (loaded into MySQL)
@@ -187,7 +188,7 @@ and the score shows how the model does on wells it has never seen.
 ### Water-quality models: one per region, each with its own inputs
 
 Groundwater differs between regions, so each region's Random Forest has its own inputs, chosen from that region's data
-in `notebooks/Regional_Quality_Models.ipynb`:
+in its own notebook (the last section of each regional notebook trains the model the dashboard uses):
 - **Candidates:** every reading that is not part of the label (pH, EC, sodium, bicarbonate, carbonate, alkalinity,
   TDS, iron, silica, arsenic, uranium) and that at least 25% of the region's samples have.
 - **Order:** forward selection on the training wells (3-fold cross-validation grouped by well, macro F1).
@@ -198,10 +199,10 @@ Every model answers Good / Moderate / Poor. `models/quality_models.json` describ
 
 | Model file | Region | Made in | Algorithm | Accuracy / macro F1 / Poor recall |
 |---|---|---|---|---|
-| `models/north_model.pkl` | North India | `notebooks/Regional_Quality_Models.ipynb` | Random Forest, 300 trees; 6 inputs: Conductivity, Sodium, Bicarbonate, pH, Carbonate, Alkalinity | 0.832 / 0.831 / 0.917 |
-| `models/south_model.pkl` | South India | `notebooks/Regional_Quality_Models.ipynb` | Random Forest, 300 trees; 5 inputs: Conductivity, Sodium, pH, Bicarbonate, Carbonate | 0.88 / 0.87 / 0.884 |
-| `models/west_model.pkl` | West + Central India | `notebooks/Regional_Quality_Models.ipynb` | Random Forest, 300 trees; 5 inputs: Conductivity, Sodium, Bicarbonate, pH, Iron | 0.9 / 0.891 / 0.931 |
-| `models/east_model.pkl` | East + North-East India | `notebooks/Regional_Quality_Models.ipynb` | Random Forest, 300 trees; 4 inputs: Conductivity, Sodium, Bicarbonate, pH | 0.892 / 0.847 / 0.906 |
+| `models/north_model.pkl` | North India | `notebooks/North_India_Model.ipynb` | Random Forest, 300 trees; 6 inputs: Conductivity, Sodium, Bicarbonate, pH, Carbonate, Alkalinity | 0.832 / 0.831 / 0.917 |
+| `models/south_model.pkl` | South India | `notebooks/South_India_TheFinalOne.ipynb` | Random Forest, 300 trees; 5 inputs: Conductivity, Sodium, pH, Bicarbonate, Carbonate | 0.88 / 0.87 / 0.884 |
+| `models/west_model.pkl` | West + Central India | `notebooks/West_Central_India_Random_Forest.ipynb` | Random Forest, 300 trees; 5 inputs: Conductivity, Sodium, Bicarbonate, pH, Iron | 0.9 / 0.891 / 0.931 |
+| `models/east_model.pkl` | East + North-East India | `notebooks/East_India_Random_Forest.ipynb` | Random Forest, 300 trees; 4 inputs: Conductivity, Sodium, Bicarbonate, pH | 0.892 / 0.847 / 0.906 |
 | `models/scarcity_<region>.pkl` | North, South, West + Central, East | `notebooks/Scarcity_Model.ipynb` | Random Forest, 300 trees each | see section 9 |
 | `models/anomaly.pkl` | All India | offline training | Isolation Forest | no accuracy (no anomaly labels); flags about 5% as unusual |
 
@@ -251,9 +252,10 @@ Observations:
 
 | Notebook | What |
 |---|---|
-| `notebooks/Regional_Quality_Models.ipynb` | Chooses each region's inputs and trains the 4 water-quality models (above) |
-| `notebooks/South_India_TheFinalOne.ipynb` | Reference. South India: cleaning, labels, 7 models compared, Random Forest chosen, anomaly detection |
-| `notebooks/East_India_Random_Forest.ipynb` | Reference. East + North-East India Random Forest |
+| `notebooks/North_India_Model.ipynb` | North India: exploration, then (last section) chooses the region's inputs and trains `models/north_model.pkl` |
+| `notebooks/West_Central_India_Random_Forest.ipynb` | West + Central India: chooses the region's inputs and trains `models/west_model.pkl` |
+| `notebooks/South_India_TheFinalOne.ipynb` | South India: cleaning, labels, 7 models compared, anomaly detection, then (last section) chooses the region's inputs and trains `models/south_model.pkl` |
+| `notebooks/East_India_Random_Forest.ipynb` | East + North-East India Random Forest, then (last section) chooses the region's inputs and trains `models/east_model.pkl` |
 | `notebooks/Scarcity_Model.ipynb` | Trains the 4 regional scarcity models (section 9) and saves their inputs, basic Python style |
 
 ### LSTM: considered, not recommended for this task
@@ -551,7 +553,7 @@ under-counted: our "normal" is 2000–2025 (IMD uses 1971–2020), and the real-
 - **MySQL only** for the database, no SQLite.
 - **No model or region selector**: all data loads together, and the right model is picked per state.
 - **Architecture diagram stays plain and simple** (light, no glossy graphics, no tunnel or infra details).
-- **Each region's water-quality model has its own inputs** (4 to 6), chosen from the region's data (`notebooks/Regional_Quality_Models.ipynb`).
+- **Each region's water-quality model has its own inputs** (4 to 6), chosen from the region's data (the last section of each regional notebook).
 - **All server data comes from MySQL** (`load_db.py`); predictions are made live.
 - **`static/app.js` stays at 569 lines** (team rule: same amount of JS).
 - Big inputs are served from `/data` instead of git (section 2).

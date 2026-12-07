@@ -1,7 +1,7 @@
 """Scores water samples with the models and streams region stats to the UI (Server-Sent Events).
 
-Four regional Random Forests (models/*_model.pkl, described in models/quality_models.json and trained in
-notebooks/Regional_Quality_Models.ipynb). Each region has its own inputs, chosen from its own data (4 to 6 readings),
+Four regional Random Forests (models/*_model.pkl, described in models/quality_models.json), each trained in its
+region's own notebook in notebooks/. Each region has its own inputs, chosen from its own data (4 to 6 readings),
 and all answer Good / Moderate / Poor (BIS IS 10500). An Isolation Forest (models/anomaly.pkl) flags unusual samples.
 Model details are served at /api/model.
 

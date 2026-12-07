@@ -5,7 +5,7 @@
     "Poor"
   ],
   "label": "Good: within BIS IS 10500 acceptable limits (hardness, Ca, Mg, sulphate, chloride). Poor: beyond the permissible limits. Moderate: in between.",
-  "method": "One Random Forest per region (300 trees, balanced classes, min_samples_leaf 5), each with its own inputs chosen from that region's data: forward selection on the training wells, then the largest number of inputs (4 to 6) within one standard error of the region's best grouped 5-fold macro F1. Tested on 20% held-out wells. Missing readings are handled by the Random Forest.",
+  "method": "One Random Forest per region (300 trees, balanced classes, min_samples_leaf 5), each with its own inputs chosen from that region's data in its own notebook: forward selection on the training wells, then the largest number of inputs (4 to 6) within one standard error of the region's best grouped 5-fold macro F1. Tested on 20% held-out wells. Missing readings are handled by the Random Forest.",
   "candidates": [
     "ph",
     "Conductivity",
@@ -23,7 +23,7 @@
     "north": {
       "name": "North India",
       "file": "models/north_model.pkl",
-      "made_by": "notebooks/Regional_Quality_Models.ipynb",
+      "made_by": "notebooks/North_India_Model.ipynb",
       "states": [
         "punjab",
         "haryana",
@@ -106,7 +106,7 @@
     "south": {
       "name": "South India",
       "file": "models/south_model.pkl",
-      "made_by": "notebooks/Regional_Quality_Models.ipynb",
+      "made_by": "notebooks/South_India_TheFinalOne.ipynb",
       "states": [
         "andhra pradesh",
         "telangana",
@@ -185,7 +185,7 @@
     "west": {
       "name": "West + Central India",
       "file": "models/west_model.pkl",
-      "made_by": "notebooks/Regional_Quality_Models.ipynb",
+      "made_by": "notebooks/West_Central_India_Random_Forest.ipynb",
       "states": [
         "gujarat",
         "maharashtra",
@@ -266,7 +266,7 @@
     "east": {
       "name": "East + North-East India",
       "file": "models/east_model.pkl",
-      "made_by": "notebooks/Regional_Quality_Models.ipynb",
+      "made_by": "notebooks/East_India_Random_Forest.ipynb",
       "states": [
         "odisha",
         "west bengal",
